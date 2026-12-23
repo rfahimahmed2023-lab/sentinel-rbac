@@ -66,7 +66,7 @@ function Frame() {
   return (
     <div className={`flex min-h-dvh ${reveal ? "reveal" : ""}`}>
       <a href="#main" className="sr-only z-50 rounded-control bg-gold px-3 py-2 text-on-gold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <aside data-theme="dark" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/10 bg-[var(--sidebar)] text-ink backdrop-blur-xl md:flex ${full ? "w-[272px]" : "w-[72px] items-center"}`}>
+      <aside data-theme="dark" className={`sidebar-rail sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/12 text-ink md:flex ${full ? "w-[272px]" : "w-[72px] items-center"}`}>
         <div className={`flex h-[72px] items-center ${full ? "px-6" : ""}`}>
           <Link to="/overview" aria-label="Heimdall, go to overview" className="flex min-h-11 items-center rounded-control transition-opacity duration-150 hover:opacity-85"><BrandLogo size={28} withName={full} /></Link>
         </div>
@@ -149,7 +149,7 @@ function Navigation({ compact, onNavigate, onSearch }: { compact: boolean; onNav
             <NavLink key={to} to={to} onClick={onNavigate} aria-label={compact ? label : undefined} title={compact ? label : undefined}
               className={({ isActive }) => `control relative isolate flex items-center gap-3 rounded-control text-cell font-medium transition-colors duration-150 ${compact ? "justify-center" : "px-3"} ${isActive ? "font-semibold text-ink" : "text-muted hover:bg-hover hover:text-ink"}`}>
               {({ isActive }) => <>
-                {isActive && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-control border border-champagne/45 bg-panel shadow-[0_2px_10px_rgb(20_18_36/0.06)] before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-champagne" />}
+                {isActive && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-control border border-white/18 bg-white/12 shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_6px_18px_rgb(8_12_36/0.26)] before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-champagne" />}
                 <Icon className="size-[18px] shrink-0" aria-hidden />{!compact && label}
               </>}
             </NavLink>
@@ -165,7 +165,7 @@ function Account({ compact, onSignOut }: { compact: boolean; onSignOut: () => vo
   const user = useMe().data?.user;
   const membership = useOwnMembership();
   return (
-    <div className="w-full border-t border-line p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+    <div className="w-full border-t border-white/12 p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
       <Menu label={[user?.name, membership?.roles.map((role) => role.name).join(", "), "your account"].filter(Boolean).join(" ")} up align="left"
         triggerClass={`control flex w-full items-center gap-2.5 rounded-control text-left hover:bg-hover ${compact ? "justify-center" : "px-2 py-1.5"}`}
         trigger={<>

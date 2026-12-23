@@ -297,6 +297,15 @@ html[data-theme="light"][data-mood="alert"] { --wash-gold: rgb(176 24 28 / 0.1);
     #10121e;
 }
 
+/* Tailored Royal-Sapphire & Midnight-Indigo command rail — shares the sapphire/lilac/gold hue family of the workspace with zero muddy bleed-through. */
+.sidebar-rail {
+  background:
+    radial-gradient(120% 55% at 15% 0%, rgb(68 106 235 / 0.32), transparent 68%),
+    radial-gradient(95% 45% at 100% 100%, rgb(200 155 75 / 0.16), transparent 70%),
+    linear-gradient(172deg, #1a244a 0%, #141d3c 44%, #181e3f 78%, #121833 100%);
+  box-shadow: 4px 0 28px rgb(16 24 64 / 0.16);
+}
+
 /* Seamlessly blended atmospheric canvas & feathered gate stages (light + dark). */
 .auth-canvas {
   background: var(--auth-canvas-mobile);
