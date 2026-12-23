@@ -1,15 +1,16 @@
-import { ArrowLeft } from "lucide-react";
-import { motion } from "motion/react";
+import { ArrowLeft, CloudOff } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useOutletContext } from "react-router";
 import { ApiError } from "../api/client";
+import { useApi, useHealth, useSession } from "../api/context";
 import { BrandLogo } from "../brand/brand-logo";
 import { LottieIndicator } from "../brand/lottie-indicator";
 import { useCountdown } from "../lib/hooks";
 import { useFlat } from "../lib/motion";
 import { Aperture, type ApertureState, NOTCHES } from "../three/aperture";
 import { GATE_MS } from "../three/fire";
-import { SLIDE } from "../ui/bits";
+import { Accent, Dot } from "../ui/bits";
+import { Button } from "../ui/button";
 import { ThemeToggle } from "../ui/theme-toggle";
 
 type SetGate = (gate: { state: ApertureState; charge: number }) => void;
@@ -26,52 +27,59 @@ export function AuthLayout() {
   const { state } = gate;
   const { pathname } = useLocation();
   const { still } = useFlat();
+  const { status } = useSession();
   // On a phone the button is below the gate, which would then fire out of sight.
   useEffect(() => { if (state === "open" && !still) window.scrollTo({ top: 0, behavior: "smooth" }); }, [state, still]);
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-[52fr_48fr] lg:grid-rows-1">
-      <div className="px-3 pt-[max(12px,env(safe-area-inset-top))] lg:sticky lg:top-0 lg:h-dvh lg:p-4">
-        <aside data-theme="dark" className="vault flex h-[clamp(220px,34dvh,320px)] flex-col overflow-hidden rounded-[24px] border border-white/10 lg:h-full">
-          <div className="spotlight" aria-hidden />
-          <Aperture {...gate} warm={pathname === "/register"} room={0.22} className="absolute! inset-0 lg:bottom-16!" />
-          <Link to="/" aria-label="Heimdall, back to the start page" className="absolute top-3 left-4 z-10 flex min-h-11 items-center text-ink lg:top-6 lg:left-7"><span className="sm:hidden"><BrandLogo size={30} /></span><span className="max-sm:hidden"><BrandLogo size={28} withName /></span></Link>
-          <div className="absolute inset-x-0 bottom-4 z-10 flex flex-col items-center gap-4 px-4 lg:bottom-7">
-            <p role="status" className="min-h-9">
-              {state !== "idle" && <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1a1c2b]/85 px-4 py-1.5 text-center text-caption text-ink"><LottieIndicator state={state} size={18} />{CAPTION[state]}</span>}
-            </p>
-            <ul className="hidden flex-wrap justify-center gap-2 lg:flex" aria-label="How the data is protected">
-              {PROOFS.map((proof) => <li key={proof} className="rounded-full border border-white/12 bg-white/6 px-3.5 py-1.5 text-caption text-ink backdrop-blur-md">{proof}</li>)}
-            </ul>
-          </div>
-        </aside>
-      </div>
-      <main className="flex flex-col px-safe pb-safe">
-        <div className="flex items-center justify-between py-3">
-          <Link to="/" className="inline-flex min-h-11 items-center gap-2 text-cell font-medium text-muted hover:text-ink"><ArrowLeft className="size-4" aria-hidden />Back to start page</Link>
-          <ThemeToggle />
+    <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
+      <aside data-theme="dark" className="vault flex h-[clamp(200px,30dvh,300px)] flex-col overflow-hidden lg:sticky! lg:top-0 lg:h-dvh">
+        <Aperture {...gate} warm={pathname === "/register"} room={0.3} yaw={0.5} className="absolute! inset-0 max-lg:top-4! lg:bottom-14!" />
+        <Link to="/" aria-label="Heimdall, back to the start page" className="absolute top-[max(8px,env(safe-area-inset-top))] left-4 z-10 flex min-h-11 items-center text-ink md:left-8 lg:top-7 lg:left-10"><BrandLogo size={30} withName /></Link>
+        <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-4 px-4 lg:bottom-9">
+          <p role="status" className="min-h-9">
+            {state !== "idle" && <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1a1c2b]/90 px-4 py-1.5 text-center text-caption text-ink"><LottieIndicator state={state} size={18} />{CAPTION[state]}</span>}
+          </p>
+          <ul className="hidden flex-wrap justify-center gap-2 lg:flex" aria-label="How the data is protected">
+            {PROOFS.map((proof) => <li key={proof} className="flex items-center gap-2 rounded-full border border-white/12 bg-[#1a1c2b]/70 px-4 py-1.5 text-caption text-muted"><span aria-hidden className="size-1.5 rounded-full bg-champagne" />{proof}</li>)}
+          </ul>
         </div>
-        <div className="flex flex-1 items-start justify-center py-4 lg:items-center">
-          <div className="panel w-full max-w-[480px] rounded-dialog! p-6 sm:p-9"><Outlet context={setGate satisfies SetGate} /></div>
+      </aside>
+      <main className="flex min-w-0 flex-col px-safe pb-safe">
+        <div className="flex items-center justify-end gap-1 py-3 lg:py-5">
+          <Link to="/#architecture" className={QUIET}>Documentation</Link>
+          <ApiStatus />
+          <ThemeToggle className="rounded-full!" />
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-start gap-5 py-4 lg:justify-center">
+          {status === "unreachable" && <Offline />}
+          <div className="panel w-full max-w-[500px] rounded-[24px]! p-6 shadow-[0_1px_2px_rgb(20_18_36/0.04),0_28px_70px_rgb(20_18_36/0.1)]! sm:p-10"><Outlet context={setGate satisfies SetGate} /></div>
+          <Link to="/" className={QUIET}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to overview</Link>
         </div>
       </main>
       {/* The gate opens after 0.85 s, and its light carries the person into the dashboard. */}
-      {state === "open" && !still && <div className="portal max-lg:[--from-y:18%] lg:[--from-x:26%]" style={{ animationDelay: `${GATE_MS - 400}ms` }} data-live aria-hidden />}
+      {state === "open" && !still && <div className="portal max-lg:[--from-y:16%] lg:[--from-x:25%]" style={{ animationDelay: `${GATE_MS - 400}ms` }} data-live aria-hidden />}
     </div>
   );
 }
 
-/** Two pages, one card. The marker slides, and the gate beside it changes its colors. */
-export function AuthTabs() {
-  const { pathname } = useLocation();
+const QUIET = "inline-flex min-h-11 items-center rounded-full px-3.5 text-cell font-medium text-muted transition-colors duration-150 hover:text-ink";
+
+/** Whether the API answers right now. A click asks again. */
+function ApiStatus() {
+  const { data, refetch } = useHealth();
+  const text = !data ? "Status" : data.ok ? "Status: online" : "Status: offline";
+  return <button type="button" className={`${QUIET} gap-2`} onClick={() => void refetch()} title="Check again"><Dot tone={!data ? "neutral" : data.ok ? "verified" : "threat"} />{text}</button>;
+}
+
+/** Above the form and not instead of it. */
+function Offline() {
+  const api = useApi();
+  const [busy, setBusy] = useState(false);
   return (
-    <nav aria-label="Sign in or create an account" className="mb-8 grid grid-cols-2 rounded-full border border-line bg-hover p-1">
-      {[["/login", "Sign In"], ["/register", "Create Account"]].map(([to, label]) => (
-        <Link key={to} to={to!} replace aria-current={pathname === to ? "page" : undefined}
-          className={`relative isolate flex min-h-11 items-center justify-center rounded-full text-cell font-semibold transition-colors duration-150 ${pathname === to ? "text-ink" : "text-muted hover:text-ink"}`}>
-          {pathname === to && <motion.span layoutId="auth-tab" transition={SLIDE} className="absolute inset-0 -z-10 rounded-full border border-line-strong bg-panel" />}{label}
-        </Link>
-      ))}
-    </nav>
+    <div role="alert" className="flex w-full max-w-[500px] flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-threat/40 bg-panel px-5 py-3 text-cell">
+      <span className="flex min-w-0 flex-1 basis-[240px] items-start gap-2.5"><CloudOff className="mt-0.5 size-[18px] shrink-0 text-threat" aria-hidden />The server cannot be reached. You can fill in the form, and send it once the server is back.</span>
+      <Button busy={busy} onClick={() => { setBusy(true); void api.restore().finally(() => setBusy(false)); }}>Try again</Button>
+    </div>
   );
 }
 
@@ -116,14 +124,13 @@ export function useAuthSubmit(work: () => Promise<unknown>, { lockKey = "", pass
     return () => clearTimeout(timer);
   }, [outcome]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(job = work) {
     if (busy || lockedFor > 0) return;
     setBusy(true);
     setError(null);
     setOutcome(null);
     try {
-      await work();
+      await job();
       if (opens) {
         setOutcome("open");
         await new Promise((resolve) => setTimeout(resolve, gateTime));
@@ -141,17 +148,22 @@ export function useAuthSubmit(work: () => Promise<unknown>, { lockKey = "", pass
     }
     setBusy(false);
   }
-  return { onSubmit, busy, error, lockedFor, code: error instanceof ApiError ? error.code : null };
+  const onSubmit = (event: FormEvent) => { event.preventDefault(); void submit(); };
+  return { onSubmit, submit, busy, error, lockedFor, code: error instanceof ApiError ? error.code : null };
 }
 
-export const AuthCard = ({ title, intro, children, footer }: { title: string; intro?: ReactNode; children?: ReactNode; footer?: ReactNode }) => (
+export const AuthCard = ({ title, accent, intro, children, footer }: { title: string; /** The italic end of the headline. */ accent?: string; intro?: ReactNode; children?: ReactNode; footer?: ReactNode }) => (
   <div className="space-y-7">
-    <div className="space-y-2.5"><h1 className="text-title">{title}</h1>{intro && <p className="text-muted">{intro}</p>}</div>
+    <div>
+      <p className="data font-semibold! tracking-[0.04em] text-gold">HEIMDALL // ACCESS GATEWAY</p>
+      <h1 className="mt-3 text-title">{title}{accent && <> <Accent>{accent}</Accent></>}</h1>
+      {intro && <p className="mt-3 text-muted">{intro}</p>}
+    </div>
     {children}
     {footer && <div className="border-t border-line pt-4 text-cell text-muted">{footer}</div>}
   </div>
 );
 
-export const TextLink = ({ to, state, children }: { to: string; state?: unknown; children: ReactNode }) => (
-  <Link to={to} state={state} className="inline-flex min-h-11 items-center font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-gold md:pointer-fine:min-h-0">{children}</Link>
+export const TextLink = ({ to, state, replace = false, children }: { to: string; state?: unknown; replace?: boolean; children: ReactNode }) => (
+  <Link to={to} state={state} replace={replace} className="inline-flex min-h-11 items-center font-semibold text-ink underline decoration-line-strong underline-offset-4 hover:decoration-gold md:pointer-fine:min-h-0">{children}</Link>
 );

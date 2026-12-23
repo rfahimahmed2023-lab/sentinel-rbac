@@ -64,6 +64,13 @@
       "when": 1798003929244,
       "tag": "0008_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798014820703,
+      "tag": "0009_avatars",
+      "breakpoints": true
     }
   ]
 }

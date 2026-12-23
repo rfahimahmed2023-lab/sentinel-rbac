@@ -21,7 +21,7 @@ describe("hostile text", () => {
     const drawer = screen.getByRole("dialog", { name: "Event 1" });
     expect(within(drawer).getAllByText(ATTACK).length).toBeGreaterThan(1);
     expect(within(drawer).getByLabelText("event details", { selector: "pre" }).textContent).toContain("onerror");
-    expect(document.querySelectorAll("img, script, a[href^='javascript']")).toHaveLength(0);
+    expect(document.querySelectorAll("img:not([src$='.svg']), script, a[href^='javascript']")).toHaveLength(0);
     expect(window).not.toHaveProperty("pwned");
   });
 
@@ -31,7 +31,7 @@ describe("hostile text", () => {
     server.members[2]!.email = `"${ATTACK}"@example.com`;
     await open("/team");
     expect(await screen.findByText(ATTACK)).toBeTruthy();
-    expect(document.querySelectorAll("img, script")).toHaveLength(0);
+    expect(document.querySelectorAll("img:not([src$='.svg']), script")).toHaveLength(0);
   });
 
   it("cannot hide or reorder itself with invisible characters", () => {
@@ -55,14 +55,14 @@ describe("the source", () => {
     expect(source.filter(([, text]) => pattern.test(text)).map(([path]) => path)).toEqual([]);
   });
 
-  it("stores the view, the theme and that the intro was seen, and reads one public setting", () => {
+  it("stores the theme and that the intro was seen, and reads three public settings", () => {
     const using = (storage: string) => source.filter(([, text]) => text.includes(storage)).map(([path]) => path).sort();
-    expect(using("localStorage")).toEqual([join("src", "lib", "motion.tsx"), join("src", "lib", "theme.tsx")]);
+    expect(using("localStorage")).toEqual([join("src", "lib", "theme.tsx")]);
     expect(using("sessionStorage")).toEqual([join("src", "shell", "preloader.tsx")]);
     const keys = source.flatMap(([, text]) => text.match(/const KEY = "[^"]+"/g) ?? []).sort();
-    expect(keys).toEqual(['const KEY = "heimdall.boot"', 'const KEY = "heimdall.theme"', 'const KEY = "heimdall.view"']);
+    expect(keys).toEqual(['const KEY = "heimdall.boot"', 'const KEY = "heimdall.theme"']);
     const settings = new Set(source.flatMap(([, text]) => text.match(/VITE_\w+/g) ?? []));
-    expect([...settings]).toEqual(["VITE_API_URL"]);
+    expect([...settings].sort()).toEqual(["VITE_API_URL", "VITE_DEMO_EMAIL", "VITE_DEMO_PASSWORD"]);
   });
 
   it("has no inline script, and a policy that allows none", () => {
@@ -70,7 +70,8 @@ describe("the source", () => {
     const policy = contentSecurityPolicy("https://api.example.com/base");
     expect(policy).toContain("default-src 'none'; script-src 'self'; style-src 'self';");
     expect(policy).toContain("connect-src 'self' https://api.example.com;");
-    expect(policy).not.toMatch(/unsafe|\*|data:|blob:/);
+    expect(policy).toContain("img-src 'self' data:;"); // For profile photos. Nothing else may use data: URLs.
+    expect(policy.replace("img-src 'self' data:", "")).not.toMatch(/unsafe|\*|data:|blob:/);
   });
 });
 

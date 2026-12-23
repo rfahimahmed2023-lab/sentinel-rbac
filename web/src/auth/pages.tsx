@@ -1,4 +1,4 @@
-import { Building2, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { Building2, Compass, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,8 +9,9 @@ import { forgetLinkToken, linkToken } from "../lib/link-token";
 import { Button } from "../ui/button";
 import { Field, NewPasswordField } from "../ui/field";
 import { ErrorNote } from "../ui/states";
+import { demoAccount, openDemo } from "../lib/demo";
 import { REVEAL } from "../shell/reveal";
-import { AuthCard, AuthTabs, TextLink, useAuthSubmit } from "./auth-layout";
+import { AuthCard, TextLink, useAuthSubmit } from "./auth-layout";
 
 const WIDE = "w-full min-h-[52px]! rounded-full! text-body!";
 
@@ -33,9 +34,9 @@ export function LoginPage() {
   const { state } = useLocation() as { state: { from?: string; note?: string } | null };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const { onSubmit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), { lockKey: email.trim().toLowerCase(), password, opens: true });
+  const { onSubmit, submit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), { lockKey: email.trim().toLowerCase(), password, opens: true });
   return (
-    <><AuthTabs /><AuthCard title="Sign in" intro={state?.note ?? "Use your work email and password."}>
+    <AuthCard title="Enter the" accent="Gate." intro={state?.note ?? "Sign in with your work email and password."} footer={<>New to Heimdall? <TextLink to="/register" replace>Create Account</TextLink></>}>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Email" icon={Mail} type="email" name="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" icon={LockKeyhole} type="password" name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -44,9 +45,10 @@ export function LoginPage() {
         <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>
           {lockedFor > 0 ? <>Locked for <span className="data">{formatClock(lockedFor)}</span></> : "Sign in"}
         </Button>
+        {demoAccount() && <Button className={WIDE} disabled={busy} onClick={() => void submit(() => openDemo(api))}><Compass className="size-[18px] text-gold" aria-hidden />Explore Live Demo</Button>}
         <div className="text-center text-cell"><TextLink to="/forgot-password">Forgot your password?</TextLink></div>
       </form>
-    </AuthCard></>
+    </AuthCard>
   );
 }
 
@@ -64,7 +66,7 @@ export function RegisterPage() {
   if (sent) return <CheckEmail email={form.email} what="a link to confirm it. The link works for 24 hours" />;
   const passwordError = leaked(code, error);
   return (
-    <><AuthTabs /><AuthCard title="Create your company" intro="You become its first Owner. Everyone else joins by invitation.">
+    <AuthCard title="Create your" accent="Company." intro="You become its first Owner. Everyone else joins by invitation." footer={<>Already have an account? <TextLink to="/login" replace>Sign In</TextLink></>}>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Your name" icon={UserRound} autoComplete="name" required maxLength={100} value={form.name} onChange={set("name")} />
         <Field label="Company name" icon={Building2} autoComplete="organization" required maxLength={100} value={form.organizationName} onChange={set("organizationName")} />
@@ -74,7 +76,7 @@ export function RegisterPage() {
         {!lockedFor && !passwordError && <ErrorNote error={error} />}
         <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>Create company</Button>
       </form>
-    </AuthCard></>
+    </AuthCard>
   );
 }
 

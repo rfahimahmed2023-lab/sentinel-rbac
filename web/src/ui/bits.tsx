@@ -4,7 +4,10 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
 import type { Severity } from "../api/types";
 import { useFlat } from "../lib/motion";
 
-export function PageHeader({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
+/** The italic half of a headline. */
+export const Accent = ({ children }: { children: ReactNode }) => <em className="accent">{children}</em>;
+
+export function PageHeader({ title, children, actions }: { title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 space-y-2.5">
@@ -61,8 +64,8 @@ export function SummaryCards<Id extends string>({ label, cards, active, onSelect
     <div role="group" aria-label={label} className="grid grid-cols-2 gap-3 md:auto-cols-fr md:gap-4 md:grid-flow-col md:grid-cols-none">
       {cards.map(({ id, label, value }) => (
         <button key={id} type="button" aria-pressed={active === id} onClick={() => onSelect(id)}
-          className={`spot min-h-[84px] rounded-card border px-5 py-3.5 text-left transition-colors duration-150 ${active === id ? "border-gold bg-panel" : "border-line bg-panel hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
-          <span className={`block text-cell ${active === id ? "text-gold" : "text-muted"}`}>{label}</span>
+          className={`spot min-h-[84px] rounded-card border px-5 py-3.5 text-left transition-colors duration-150 ${active === id ? "border-champagne bg-panel shadow-[var(--panel-shadow)]" : "border-line bg-panel shadow-[var(--panel-shadow)] hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
+          <span className={`block text-cell font-medium ${active === id ? "text-gold" : "text-muted"}`}>{label}</span>
           <span className="block text-section font-semibold tabular-nums">{typeof value === "number" ? <Rolling value={value} /> : value}</span>
         </button>
       ))}
@@ -108,11 +111,11 @@ export function Segments<Id extends string>({ label, value, options, onChange }:
 }) {
   const pill = useId();
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-control border border-line bg-panel md:pointer-fine:p-0.5">
+    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-linen p-1 [scrollbar-width:none]">
       {options.map((option) => (
         <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}
-          className={`relative isolate min-h-[44px] rounded-[8px] px-4 text-cell transition-colors duration-150 md:pointer-fine:min-h-[34px] ${value === option.id ? "text-ink" : "text-muted hover:text-ink"}`}>
-          {value === option.id && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-[inherit] bg-active" />}
+          className={`relative isolate min-h-[44px] shrink-0 rounded-full whitespace-nowrap px-4 text-cell font-semibold transition-colors duration-150 max-sm:px-3 md:pointer-fine:min-h-[38px] ${value === option.id ? "text-ink" : "text-muted hover:text-ink"}`}>
+          {value === option.id && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-[inherit] border border-champagne/50 bg-panel shadow-[0_2px_8px_rgb(20_18_36/0.08)]" />}
           {option.label}
         </button>
       ))}

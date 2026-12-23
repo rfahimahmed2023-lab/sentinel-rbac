@@ -223,7 +223,7 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
       read(claims, async (tx) => {
         const like = page.search && `%${page.search.replace(/[\\%_]/g, "\\$&")}%`;
         const rows = await tx.select({
-          id: memberships.id, userId: users.id, name: users.name, email: users.email,
+          id: memberships.id, userId: users.id, name: users.name, email: users.email, avatarUrl: users.avatarUrl,
           status: memberships.status, joinedAt: memberships.createdAt,
           roles: sql<{ id: string; name: string }[]>`(
             select coalesce(json_agg(json_build_object('id', r.id, 'name', r.name) order by r.name), '[]')

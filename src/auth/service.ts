@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
 import { sessions, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
 import { createOutbox, type Mailer } from "../mail.js";
@@ -393,11 +393,27 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
     async me(claims: AccessClaims) {
       return withContext(db, { userId: claims.userId }, async (tx) => {
-        const [user] = await tx.select({ id: users.id, email: users.email, name: users.name })
+        const [user] = await tx.select({ id: users.id, email: users.email, name: users.name, avatarUrl: users.avatarUrl })
           .from(users).where(eq(users.id, claims.userId));
         return {
           user: user!, organizations: await companiesOf(tx, claims.userId), activeOrganizationId: claims.organizationId,
         };
+      });
+    },
+
+    /** Sets or removes the person's own picture. The log gets its type and size, not the picture. */
+    async setAvatar(claims: AccessClaims, avatarUrl: string | null, info: RequestInfo): Promise<void> {
+      await limitRate(db, `avatar:${claims.userId}`, 20, 60 * 60);
+      await db.transaction(async (tx) => {
+        const changed = await tx.update(users).set({ avatarUrl })
+          .where(and(eq(users.id, claims.userId), sql`${users.avatarUrl} is distinct from ${avatarUrl}`))
+          .returning({ id: users.id });
+        if (!changed.length) return;
+        const [type, data] = avatarUrl?.slice("data:".length).split(";base64,") ?? [];
+        await auditEverywhere(tx, info, claims.userId, claims.userId, {
+          action: avatarUrl ? "auth.avatar_updated" : "auth.avatar_removed", outcome: "success", sessionId: claims.sessionId,
+          ...(data && { changes: { type, bytes: Buffer.byteLength(data, "base64") } }),
+        });
       });
     },
 

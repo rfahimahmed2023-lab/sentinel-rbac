@@ -1,9 +1,9 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, type Group, type InstancedMesh, MathUtils, type Mesh, MeshStandardMaterial, Object3D, Shape } from "three";
+import { Color, ExtrudeGeometry, type Group, type InstancedMesh, MathUtils, type Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Shape } from "three";
 import { APERTURE_COLOR, type ApertureProps, type ApertureState, bladeAngle, BLADES, closedness, FlatAperture, NOTCHES, PIVOT } from "./aperture";
-import { bifrost } from "./bifrost";
-import { machined, turnedRing } from "./metal";
+import { BEAM_LENGTH, BEAM_WIDTH, bifrost } from "./bifrost";
+import { champagneGold, machined, satinTitanium, turnedRing } from "./metal";
 import { BEAM_AT, OPEN_AT } from "./fire";
 import { RUNES, STROKES } from "./runes";
 import Stage from "./stage";
@@ -12,7 +12,7 @@ const { clamp, damp, smoothstep } = MathUtils;
 const TEETH = 150;
 const TICKS = 60;
 const WAVE_SECONDS = 0.75;
-const BEAM_LENGTH = 6.4;
+const CLAMPS = 6;
 const NOTCH = (Math.PI * 2) / TICKS;
 
 interface Mood { spin: number; energy: number; scan: number; alarm: number }
@@ -37,9 +37,7 @@ function fireAt(t: number) {
     tail: clamp((t - open - 0.05) / 0.45, 0, 1) * 1.4,
     surge: fired * (1 - smoothstep(t, open + 0.3, open + 0.9)) * (1 + smoothstep(t, open, open + 0.12) * 0.7),
     flash: smoothstep(t, open + 0.02, open + 0.4) * (1 - smoothstep(t, open + 0.5, open + 1.05)),
-    spark: Math.max(0, t - beam),
-    // The gate turns aside so that the beam is seen from the side, and faces the viewer again as it opens.
-    yaw: smoothstep(t, 0, beam) * (1 - smoothstep(t, open, open + 0.35)),
+    since: Math.max(0, t - beam),
   };
 }
 
@@ -71,18 +69,32 @@ const RUNE = 0.105;
 const RUNE_DIM = new Color("#a9874a");
 const RUNE_LIT = new Color("#fff0c4");
 
-/** An open cone along the z axis, from the middle of the gate outward. */
-const along = (near: number, far: number) => new CylinderGeometry(far, near, BEAM_LENGTH, 72, 1, true).rotateX(Math.PI / 2).translate(0, 0, BEAM_LENGTH / 2);
+/** The strip that the beam is drawn on. It stands upright along the axis of the gate, and the gate stands at an angle, so it is seen from the side. */
+const strip = () => new PlaneGeometry(BEAM_LENGTH, BEAM_WIDTH).translate(BEAM_LENGTH / 2, 0, 0).rotateY(-Math.PI / 2);
 
-/** Where each spark starts and how it flies. The shader does the rest. */
-function sparkCloud(count = 260) {
-  const seeds = Float32Array.from({ length: count * 4 }, () => Math.random());
-  return new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(count * 3), 3)).setAttribute("seed", new BufferAttribute(seeds, 4));
+/** A bracket that holds the rings together. */
+function clamp3d() {
+  const shape = new Shape();
+  const [w, h, cut] = [0.2, 0.17, 0.05];
+  shape.moveTo(-w + cut, -h).lineTo(w - cut, -h).lineTo(w, -h + cut).lineTo(w, h - cut).lineTo(w - cut, h).lineTo(-w + cut, h).lineTo(-w, h - cut).lineTo(-w, -h + cut).closePath();
+  return new ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2 }).translate(0, 0, -0.15);
+}
+
+/** Where the cursor is in the window, from -1 to 1. The drawing itself lets every click and movement through. */
+function useCursor() {
+  const at = useRef({ x: 0, y: 0 });
+  useEffect(() => {
+    const follow = ({ clientX, clientY }: PointerEvent) => { at.current = { x: (clientX / innerWidth) * 2 - 1, y: 1 - (clientY / innerHeight) * 2 }; };
+    window.addEventListener("pointermove", follow, { passive: true });
+    return () => window.removeEventListener("pointermove", follow);
+  }, []);
+  return at;
 }
 
 /** The gate itself. Exported on its own so it can be drawn frame by frame. */
-export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1 }: ApertureProps) {
-  const { viewport, pointer, gl } = useThree();
+export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1, yaw = 0.42, beam: always = false }: ApertureProps) {
+  const { viewport, gl } = useThree();
+  const cursor = useCursor();
   const all = useRef<Group>(null!);
   const outer = useRef<Group>(null!);
   const middle = useRef<Group>(null!);
@@ -91,23 +103,24 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1 
   const ticks = useRef<InstancedMesh>(null!);
   const runes = useRef<InstancedMesh>(null!);
   const beam = useRef<Group>(null!);
-  const waves = useRef<(Mesh | null)[]>([]);
+  const halo = useRef<Mesh>(null!);
+  const wave = useRef<Mesh>(null!);
 
   const made = useMemo(() => ({
     bezel: turnedRing(2.05, 2.29, 0.2), gold: turnedRing(2, 2.05, 0.26, 0.012), dial: turnedRing(1.74, 1.985, 0.14), blade: bladeShape(),
-    cone: along(0.34, 1.35), heartCone: along(0.12, 0.42), sparks: sparkCloud(),
-    knurl: new MeshStandardMaterial({ color: "#3a3f4a", metalness: 0.92, roughness: 0.42 }),
-    titanium: machined("#6b7280", { repeat: [10, 1] }), steel: machined("#454b58", { repeat: [8, 1] }),
-    champagne: machined(APERTURE_COLOR.idle, { repeat: [12, 1], depth: 0.3 }), obsidian: machined("#4b5262", { repeat: [0.7, 1.6], depth: 0.35, roughness: 0.3 }),
+    strip: strip(), clamp: clamp3d(), bolt: turnedRing(0.028, 0.07, 0.05, 0.01),
+    knurl: new MeshStandardMaterial({ color: "#6f7683", metalness: 0.92, roughness: 0.4 }),
+    titanium: satinTitanium([10, 1]), steel: machined("#5b6270", { repeat: [8, 1], roughness: 0.32 }),
+    champagne: champagneGold([12, 1]), bracket: champagneGold([1, 1]), iris: machined("#6d7585", { repeat: [0.7, 1.6], depth: 0.35, roughness: 0.3 }),
   }), []);
   const energy = useMemo(bifrost, []);
-  const turn = useMemo(() => hideOutside(made.obsidian), [made]);
+  const turn = useMemo(() => hideOutside(made.iris), [made]);
   useEffect(() => () => {
     for (const thing of Object.values(made)) {
       if (thing instanceof MeshStandardMaterial) { thing.normalMap?.dispose(); thing.roughnessMap?.dispose(); }
       thing.dispose();
     }
-    for (const material of [energy.core, energy.flare, energy.beam, energy.heart, energy.sparks, ...energy.rings]) material.dispose();
+    for (const material of [energy.core, energy.flare, energy.beam, energy.halo, energy.wave]) material.dispose();
   }, [made, energy]);
 
   useEffect(() => {
@@ -195,11 +208,13 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1 
     turn.value = bladeAngle(m.closed);
     for (const one of blades.current.children) one.children[0]!.rotation.z = turn.value;
 
+    // The gate stands at an angle, and turns to face the person it lets in.
+    const facing = state === "open" && shot?.stage === "open" ? 0 : yaw;
     m.kick = damp(m.kick, 0, 7, dt);
     all.current.rotation.z = Math.sin(m.kick * 9) * m.kick * 0.035;
     all.current.position.z = -m.kick * 0.18;
-    all.current.rotation.y = damp(all.current.rotation.y, pointer.x * 0.24 - 0.1 - (fire?.yaw ?? 0) * 0.62, fire ? 9 : 3, dt);
-    all.current.rotation.x = damp(all.current.rotation.x, -pointer.y * 0.18 - 0.08 + (fire?.yaw ?? 0) * 0.2, fire ? 9 : 3, dt);
+    all.current.rotation.y = damp(all.current.rotation.y, facing + cursor.current.x * 0.12, fire ? 7 : 3, dt);
+    all.current.rotation.x = damp(all.current.rotation.x, -cursor.current.y * 0.09 - 0.05, 3, dt);
     if (m.shock > 0) m.shock = m.shock > 1 ? 0 : m.shock + dt / WAVE_SECONDS;
 
     // A slow breath while waiting, and a steady warm one while the gate is armed.
@@ -216,16 +231,17 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1 
     u.uFlash.value = fire?.flash ?? 0;
     u.uHead.value = fire?.head ?? 0;
     u.uTail.value = fire?.tail ?? 0;
-    u.uSpark.value = fire?.spark ?? 0;
+    u.uRest.value = damp(u.uRest.value, always ? 1 : 0, 4, dt);
     gl.getDrawingBufferSize(u.uSize.value);
-    u.uScale.value = u.uSize.value.y * 1.45;
-    beam.current.visible = Boolean(fire && fire.spark > 0);
-    waves.current.forEach((wave, i) => {
-      const age = clamp(((fire?.spark ?? 0) - i * 0.12) / 0.62, 0, 1);
-      wave!.position.z = 0.3 + age * 4.4;
-      wave!.scale.setScalar(0.5 + age * 1.7);
-      energy.rings[i]!.uniforms.uAge!.value = age;
-    });
+    beam.current.visible = u.uRest.value > 0.01 || Boolean(fire && fire.since > 0);
+    const age = clamp((fire?.since ?? 0) / 0.8, 0, 1);
+    wave.current.visible = age > 0;
+    // The beam's ring stands beside the gate, as far out as the drawing has room for.
+    const [size, aside] = [all.current.scale.x, Math.max(0.7, Math.min(3, viewport.width / 2 / all.current.scale.x - 1.1))];
+    halo.current.position.z = damp(halo.current.position.z, (8 * aside) / (8 * Math.sin(yaw) + size * aside * Math.cos(yaw)), 4, dt);
+    wave.current.position.z = 0.4 + age * 4.4;
+    wave.current.scale.setScalar(0.5 + age * 0.45);
+    energy.wave.uniforms.uAge!.value = age;
 
     // The signs light up one after the other, and all go out together.
     const signs = fire ? Math.round(fire.runes * RUNES.length) : 0;
@@ -259,17 +275,22 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1 
         {Array.from({ length: BLADES }, (_, i) => (
           <group key={i} rotation-z={(i / BLADES) * Math.PI * 2}>
             {/* A slight tilt, as in a real iris, lets each blade lie over the next all the way round. */}
-            <mesh geometry={made.blade} material={made.obsidian} position={[PIVOT, 0, -0.1]} rotation={[0.05, 0.02, 0]} />
+            <mesh geometry={made.blade} material={made.iris} position={[PIVOT, 0, -0.1]} rotation={[0.05, 0.02, 0]} />
           </group>
         ))}
       </group>
       <mesh position-z={-0.4} material={energy.core}><circleGeometry args={[1.8, 72]} /></mesh>
       <mesh position-z={0.2} material={energy.flare} renderOrder={5}><circleGeometry args={[3.7, 72]} /></mesh>
+      {Array.from({ length: CLAMPS }, (_, i) => (
+        <group key={i} rotation-z={((i + 0.5) / CLAMPS) * Math.PI * 2}>
+          <mesh geometry={made.clamp} material={made.bracket} position={[2.21, 0, 0]} />
+          <mesh geometry={made.bolt} material={made.titanium} position={[2.21, 0, 0.185]} />
+        </group>
+      ))}
       <group ref={beam} visible={false}>
-        <mesh geometry={made.cone} material={energy.beam} renderOrder={6} />
-        <mesh geometry={made.heartCone} material={energy.heart} renderOrder={7} />
-        {energy.rings.map((material, i) => <mesh key={i} ref={(mesh) => { waves.current[i] = mesh; }} material={material} renderOrder={8}><ringGeometry args={[0.5, 1.1, 72]} /></mesh>)}
-        <points geometry={made.sparks} material={energy.sparks} renderOrder={9} frustumCulled={false} />
+        <mesh geometry={made.strip} position-z={-0.4} material={energy.beam} renderOrder={6} />
+        <mesh ref={halo} position-z={2.6} scale={0.62} material={energy.halo} renderOrder={7}><ringGeometry args={[0.5, 1.15, 96]} /></mesh>
+        <mesh ref={wave} material={energy.wave} renderOrder={8}><ringGeometry args={[0.5, 1.15, 96]} /></mesh>
       </group>
     </group>
   );
@@ -278,5 +299,5 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1 
 export default function ApertureScene(props: ApertureProps) {
   const [lost, setLost] = useState(false);
   if (lost) return <FlatAperture {...props} />;
-  return <Stage camera={{ position: [0, 0, 8], fov: 38 }} onLost={() => setLost(true)}><Gate {...props} /></Stage>;
+  return <Stage camera={{ position: [0, 0, 8], fov: 38 }} untouched onLost={() => setLost(true)}><Gate {...props} /></Stage>;
 }

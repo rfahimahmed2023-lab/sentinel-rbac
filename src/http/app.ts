@@ -14,7 +14,7 @@ import type { RequestInfo } from "../auth/trail.js";
 import type { Member } from "../orgs/access.js";
 import type { CompanyClaims, OrganizationService } from "../orgs/service.js";
 import { type CompanyRoute, companyRoutes } from "./company-routes.js";
-import { anyPassword, body, email, newPassword, shortText, token } from "./input.js";
+import { anyPassword, avatar, body, email, MAX_AVATAR_CHARS, newPassword, shortText, token } from "./input.js";
 
 export type AppEnv = {
   Variables: {
@@ -39,10 +39,13 @@ const schemas = {
   acceptInvitation: z.strictObject({ token }),
   joinFromInvitation: z.strictObject({ token, name: shortText, password: newPassword }),
   createCompany: z.strictObject({ name: shortText }),
+  avatar: z.strictObject({ avatarUrl: avatar }),
 };
 
-/** The largest real request is under 2 KB. */
+/** The largest real request is under 2 KB, except for a profile picture. */
 const MAX_BODY_BYTES = 16 * 1024;
+const AVATAR_PATH = "/v1/auth/me/avatar";
+const MAX_AVATAR_BODY_BYTES = MAX_AVATAR_CHARS + 1024;
 const PING_TIMEOUT_MS = 2000;
 
 export interface AppOptions {
@@ -127,10 +130,11 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
     allowHeaders: ["Authorization", "Content-Type", "X-Step-Up-Token"],
     exposeHeaders: ["Retry-After", "X-Request-Id", "Content-Disposition", "X-Event-Count"],
   }));
-  app.use(bodyLimit({
-    maxSize: MAX_BODY_BYTES,
-    onError: () => { throw new AppError(413, "too_large", "The request is too large."); },
-  }));
+  const upTo = (maxSize: number) => bodyLimit({
+    maxSize, onError: () => { throw new AppError(413, "too_large", "The request is too large."); },
+  });
+  const [usual, picture] = [upTo(MAX_BODY_BYTES), upTo(MAX_AVATAR_BODY_BYTES)];
+  app.use((c, next) => (c.req.method === "PATCH" && c.req.path === AVATAR_PATH ? picture : usual)(c, next));
   app.use(async (c, next) => {
     c.header("Cache-Control", "no-store");
     c.set("info", {
@@ -186,6 +190,15 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
       return c.body(null, 204);
     })
     .get("/me", signedIn, async (c) => c.json(await auth.me(c.var.claims)))
+    .patch("/me/avatar", signedIn, async (c) => {
+      const { avatarUrl } = await body(c, schemas.avatar);
+      await auth.setAvatar(c.var.claims, avatarUrl, c.var.info);
+      return c.json({ avatarUrl });
+    })
+    .delete("/me/avatar", signedIn, async (c) => {
+      await auth.setAvatar(c.var.claims, null, c.var.info);
+      return c.body(null, 204);
+    })
     .post("/switch-organization", signedIn, async (c) => {
       const { organizationId } = await body(c, schemas.switchOrganization);
       return c.json(await auth.switchOrganization(c.var.claims, organizationId.toLowerCase(), c.var.info));

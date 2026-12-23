@@ -6,6 +6,8 @@ import { ErrorNote } from "./states";
 const SHAPES = {
   dialog: "dialog-in m-auto w-[calc(100%-32px)] max-w-[500px] rounded-dialog border max-h-[calc(100dvh-32px)]",
   drawer: "drawer-in ml-auto mr-0 my-0 h-dvh max-h-none w-full max-w-[620px] border-l pt-safe sm:rounded-l-dialog",
+  /** A drawer that leaves the drawing beside it in view. */
+  proof: "drawer-in ml-auto mr-0 my-0 h-dvh max-h-none w-full max-w-[600px] border-l pt-safe sm:rounded-l-dialog [--veil:rgb(16_18_30/0.14)]",
   nav: "drawer-in ml-0 mr-auto my-0 h-dvh max-h-none w-[304px] max-w-[88vw] border-r pt-safe [--from:-100%]",
   palette: "dialog-in mx-auto mt-[12dvh] mb-auto w-[calc(100%-32px)] max-w-[640px] rounded-dialog border max-h-[70dvh]",
 };

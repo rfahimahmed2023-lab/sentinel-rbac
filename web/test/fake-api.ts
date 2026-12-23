@@ -18,7 +18,7 @@ const ROLES = (Object.keys(GRANTS) as SystemRole[]).map((name) => (
 const holding = (name: SystemRole) => [{ id: `role-${name}`, name: ROLES.find((r) => r.systemRole === name)!.name }];
 
 const person = (id: string, name: string, role: SystemRole, status: Member["status"] = "active"): Member => (
-  { id: `m-${id}`, userId: id, name, email: `${id}@example.com`, status, joinedAt: "2026-12-01T10:00:00Z", roles: holding(role) });
+  { id: `m-${id}`, userId: id, name, email: `${id}@example.com`, avatarUrl: null, status, joinedAt: "2026-12-01T10:00:00Z", roles: holding(role) });
 
 export const event = (sequence: number, more: Partial<AuditEvent> = {}): AuditEvent => ({
   sequence, id: `e-${sequence}`, createdAt: "2026-12-20T10:00:00.000000Z", severity: "info", action: "auth.login_succeeded", outcome: "success",
@@ -46,6 +46,7 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
     live.add(accessToken);
     return { body: { accessToken, expiresIn: 900, organizationId } };
   };
+  let avatarUrl: string | null = null;
   const steppedUp = (call: Call) => (call.headers.get("X-Step-Up-Token") === "step-up-secret" ? undefined : refusal(403, "step_up_required"));
   const org = () => `/v1/orgs/${organizationId}`;
 
@@ -65,9 +66,11 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
     if (/register|forgot|reset/.test(key)) return { status: 202, body: {} };
     if (!live.has(call.headers.get("Authorization")?.replace("Bearer ", "") ?? "")) return refusal(401, "not_signed_in");
     switch (key) {
-      case "GET /v1/auth/me": return { body: { user: { id: "me", email: "me@example.com", name: "Me Myself" }, organizations: [COMPANY, OTHER], activeOrganizationId: organizationId } };
+      case "GET /v1/auth/me": return { body: { user: { id: "me", email: "me@example.com", name: "Me Myself", avatarUrl }, organizations: [COMPANY, OTHER], activeOrganizationId: organizationId } };
       case "POST /v1/auth/step-up": return body?.password === PASSWORD ? { body: { stepUpToken: "step-up-secret", expiresIn: 300 } } : refusal(403, "wrong_password", "The password is incorrect.");
       case "POST /v1/auth/switch-organization": organizationId = body!.organizationId as string; return token();
+      case "PATCH /v1/auth/me/avatar": members[0]!.avatarUrl = avatarUrl = body!.avatarUrl as string; return { body: { avatarUrl } };
+      case "DELETE /v1/auth/me/avatar": members[0]!.avatarUrl = avatarUrl = null; return { status: 204 };
       case "GET /v1/auth/sessions": return { body: { sessions: [
         { id: "s1", ip: "10.0.0.1", userAgent: "Mozilla/5.0 (Macintosh; Mac OS X) Chrome/140", createdAt: "2026-12-20T10:00:00Z", lastSeenAt: "2026-12-20T10:00:00Z", current: true },
         { id: "s2", ip: "10.0.0.2", userAgent: "Mozilla/5.0 (iPhone) Safari/600", createdAt: "2026-12-20T10:00:00Z", lastSeenAt: "2026-12-20T10:00:00Z", current: false }] } };

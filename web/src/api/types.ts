@@ -10,10 +10,10 @@ export type Severity = "info" | "warning" | "critical";
 
 export interface TokenResponse { accessToken: string; expiresIn: number; organizationId: string | null }
 export interface Company { id: string; name: string; slug: string }
-export interface Me { user: { id: string; email: string; name: string }; organizations: Company[]; activeOrganizationId: string | null }
+export interface Me { user: { id: string; email: string; name: string; avatarUrl: string | null }; organizations: Company[]; activeOrganizationId: string | null }
 export interface Role { id: string; name: string; description: string | null; systemRole: SystemRole | null; permissions: Permission[] }
 export interface Member {
-  id: string; userId: string; name: string; email: string; status: "active" | "suspended"; joinedAt: string;
+  id: string; userId: string; name: string; email: string; avatarUrl: string | null; status: "active" | "suspended"; joinedAt: string;
   roles: { id: string; name: string }[];
 }
 export interface Invitation { id: string; email: string; roleId: string; invitedBy: string | null; createdAt: string; expiresAt: string }

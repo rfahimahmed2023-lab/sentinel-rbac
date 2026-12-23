@@ -50,6 +50,8 @@ const ACTIONS: Record<string, string> = {
   "audit.chain_broken": "Chain check failed",
   "audit.chain_verified": "Chain verified",
   "audit.exported": "Audit log exported",
+  "auth.avatar_removed": "Profile photo removed",
+  "auth.avatar_updated": "Profile photo changed",
   "auth.email_verified": "Email confirmed",
   "auth.logged_out": "Signed out",
   "auth.login_failed": "Sign-in failed",
@@ -80,10 +82,9 @@ const ACTIONS: Record<string, string> = {
 export const ACTION_NAMES = Object.keys(ACTIONS);
 export const actionLabel = (action: string) => ACTIONS[action] ?? action;
 
-export type Category = "all" | "auth" | "rbac" | "alerts";
+export type Category = "all" | "alerts" | "roles";
 export const CATEGORIES: { id: Category; label: string; test: (event: AuditEvent) => boolean }[] = [
-  { id: "all", label: "All events", test: () => true },
-  { id: "auth", label: "Auth & sessions", test: (e) => e.action.startsWith("auth.") },
-  { id: "rbac", label: "RBAC changes", test: (e) => /^(members|org)\./.test(e.action) },
-  { id: "alerts", label: "Security alerts", test: (e) => e.severity === "critical" || e.outcome !== "success" },
+  { id: "all", label: "All Activity", test: () => true },
+  { id: "alerts", label: "Errors & Alerts", test: (e) => e.severity === "critical" || e.outcome !== "success" },
+  { id: "roles", label: "Role Changes", test: (e) => /^(members|org)\./.test(e.action) },
 ];

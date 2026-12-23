@@ -22,7 +22,7 @@ describe("what each role sees", () => {
     unmount();
 
     await open("/audit");
-    if (may.audit) expect(await screen.findByRole("button", { name: "Export" })).toBeTruthy();
+    if (may.audit) expect(await screen.findByRole("button", { name: "Export CSV" })).toBeTruthy();
     else expect(await screen.findByText(/does not include the audit log/)).toBeTruthy();
 
     // Asking for something the role lacks would leave a denial in the audit log, so the page must not ask.
@@ -57,7 +57,7 @@ describe("what each role sees", () => {
     const { user } = await open("/rbac");
     const row = (await screen.findByText("members.remove")).closest("tr")!;
     expect(within(row).getAllByText(/^(Allowed|Refused)$/).map((cell) => cell.textContent)).toEqual(["Allowed", "Allowed", "Refused", "Refused"]);
-    await user.click(screen.getByRole("button", { name: "JSON policy" }));
+    await user.click(screen.getByRole("button", { name: "JSON" }));
     await user.click(screen.getByRole("button", { name: "Auditor" }));
     const policy = JSON.parse(screen.getByLabelText("policy for Auditor", { selector: "pre" }).textContent!);
     expect(policy).toMatchObject({ role: "auditor", default: "deny", tenant: { name: "Northwind" } });
@@ -127,8 +127,7 @@ describe("the password prompt", () => {
     URL.createObjectURL = () => "blob:x";
     HTMLAnchorElement.prototype.click = () => {};
     const { user } = await open("/audit");
-    await user.click(await screen.findByRole("button", { name: "Export" }));
-    await user.click(screen.getByRole("menuitem", { name: /^CSV/ }));
+    await user.click(await screen.findByRole("button", { name: "Export CSV" }));
     const prompt = await screen.findByRole("alertdialog", { name: "Confirm your password" });
     expect(server.sent("POST", "/audit-events/export")).toEqual([]);
     await user.type(within(prompt).getByLabelText("Password"), `${PASSWORD}{Enter}`);

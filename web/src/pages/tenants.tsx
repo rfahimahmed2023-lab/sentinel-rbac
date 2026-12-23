@@ -6,7 +6,7 @@ import type { Company } from "../api/types";
 import { RoleBadge } from "../brand/role-badge";
 import { usePageTitle } from "../lib/hooks";
 import { mainRole } from "../lib/permissions";
-import { Badge, CopyText, PageHeader } from "../ui/bits";
+import { Accent, Badge, CopyText, PageHeader } from "../ui/bits";
 import { Button } from "../ui/button";
 import { Modal, ModalActions, ModalBody } from "../ui/dialog";
 import { Field } from "../ui/field";
@@ -19,7 +19,7 @@ export function TenantsPage() {
   const [dialog, setDialog] = useState<"create" | Company | null>(null);
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title="Tenants & Realms" actions={<Button look="primary" onClick={() => setDialog("create")}><Plus className="size-4" aria-hidden />New company</Button>}>
+      <PageHeader title={<>Tenants &amp; <Accent>Realms.</Accent></>} actions={<Button look="primary" onClick={() => setDialog("create")}><Plus className="size-4" aria-hidden />New company</Button>}>
         Each company is separate, with its own people, roles and audit chain. You act in one at a time.
       </PageHeader>
       {error && !data ? <ErrorPanel error={error} onRetry={() => void refetch()} /> : !data ? <div className="panel"><SkeletonRows rows={3} /></div>

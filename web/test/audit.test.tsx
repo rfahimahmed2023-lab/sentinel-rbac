@@ -14,11 +14,11 @@ describe("verifying the chain", () => {
     const { user } = await open("/audit");
     await screen.findByText("Member removed");
     expect(server.sent("POST", "/verify")).toEqual([]);
-    await user.click(screen.getByRole("button", { name: "Verify Live Chain" }));
+    await user.click(screen.getByRole("button", { name: "Verify Chain" }));
     const chain = screen.getByRole("region", { name: "Hash chain" });
-    expect(await within(chain).findByText("Chain verified")).toBeTruthy();
+    expect(await within(chain).findByRole("heading", { name: "Chain verified" })).toBeTruthy();
     expect(within(chain).getByText(/^\d+ ms$/)).toBeTruthy();
-    expect(within(chain).getAllByRole("button", { name: /^Event \d, verified$/ })).toHaveLength(3);
+    expect(within(chain).getAllByRole("button", { name: /^Event #\d \w+, verified$/ })).toHaveLength(3);
     expect(server.sent("POST", "/verify")).toHaveLength(1);
   });
 
@@ -26,9 +26,9 @@ describe("verifying the chain", () => {
     const server = fakeApi();
     server.on("POST /audit-events/verify", () => ({ body: broken({}) }));
     const { user } = await open("/audit");
-    await user.click(await screen.findByRole("button", { name: "Verify Live Chain" }));
+    await user.click(await screen.findByRole("button", { name: "Verify Chain" }));
     const chain = screen.getByRole("region", { name: "Hash chain" });
-    expect(await within(chain).findByText("Tampering found")).toBeTruthy();
+    expect(await within(chain).findByRole("heading", { name: "Tampering found" })).toBeTruthy();
     expect(within(chain).getByText(/Event 2 was edited/)).toBeTruthy();
     expect(within(chain).getAllByRole("button", { name: /^Event/ }).map((block) => block.dataset.state)).toEqual(["verified", "broken", "suspect"]);
     expect(screen.getByRole("button", { name: /^Tampering found\. Open/ })).toBeTruthy();
@@ -39,9 +39,9 @@ describe("verifying the chain", () => {
     server.events.splice(0, server.events.length, ...Array.from({ length: 60 }, (_, i) => event(60 - i)).filter((one) => one.sequence !== 20));
     server.on("POST /audit-events/verify", () => ({ body: broken({ brokenAtSequence: 20, reason: "event_missing" }) }));
     const { user } = await open("/audit");
-    await user.click(await screen.findByRole("button", { name: "Verify Live Chain" }));
+    await user.click(await screen.findByRole("button", { name: "Verify Chain" }));
     const chain = within(screen.getByRole("region", { name: "Hash chain" }));
-    expect((await chain.findByRole("button", { name: "Event 21, broken" })).dataset.state).toBe("broken");
+    expect((await chain.findByRole("button", { name: /^Event #21 \w+, broken$/ })).dataset.state).toBe("broken");
     expect(chain.getAllByRole("button", { name: /^Event/ })).toHaveLength(10);
     expect(chain.getByText(/where the chain broke/)).toBeTruthy();
   });
@@ -60,25 +60,27 @@ describe("verifying the chain", () => {
   it("runs from the command palette", async () => {
     const server = fakeApi();
     const { user } = await open("/overview");
-    await screen.findByRole("heading", { name: "Chain verified" });
+    await screen.findByRole("heading", { name: "Chain Verified." });
     server.calls.length = 0;
     await user.keyboard("{Control>}k{/Control}");
-    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "verify{Enter}");
+    await user.type(screen.getByRole("combobox", { name: "Search" }), "verify{Enter}");
     await waitFor(() => expect(server.sent("POST", "/verify")).toHaveLength(1));
-    expect(screen.getByRole("heading", { name: "Audit Logs & 3D Chain" })).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "Search commands" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Audit Chain." })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Search" })).toBeNull();
   });
 });
 
 describe("the event list", () => {
-  it("sends the filters to the server and the cards filter what is loaded", async () => {
+  it("sends the filters to the server and the tabs filter what is loaded", async () => {
     const server = fakeApi();
     const { user } = await open("/audit");
     await screen.findByText("Member removed");
+    expect(screen.queryByLabelText("Severity")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "More filters" }));
     await user.selectOptions(screen.getByLabelText("Severity"), "warning");
     await waitFor(() => expect(server.calls.some((call) => call.path.includes("severity=warning"))).toBe(true));
     await user.click(screen.getByRole("button", { name: "Clear severity" }));
-    await user.click(screen.getByRole("button", { name: /^RBAC changes/ }));
+    await user.click(screen.getByRole("button", { name: "Role Changes" }));
     const stream = within(screen.getByRole("region", { name: "Event stream" }));
     expect(stream.getAllByRole("row")).toHaveLength(2); // The heading and one event.
   });

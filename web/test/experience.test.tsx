@@ -31,8 +31,8 @@ describe("the fire", () => {
     const start = performance.now();
     await waitFor(() => expect(gate().dataset.stage).toBe("beam"), { interval: 10 });
     await waitFor(() => expect(gate().dataset.stage).toBe("open"), { interval: 10 });
-    expect(screen.queryByRole("heading", { name: "Overview" })).toBeNull();
-    await screen.findByRole("heading", { name: "Overview" });
+    expect(screen.queryByRole("heading", { name: /^Chain/ })).toBeNull();
+    await screen.findByRole("heading", { name: /^Chain/ });
     expect(performance.now() - start).toBeGreaterThan(GATE_MS - 100);
   });
 
@@ -44,7 +44,7 @@ describe("the fire", () => {
     await user.type(screen.getByLabelText("Password"), PASSWORD);
     const start = performance.now();
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { name: /^Chain/ });
     expect(performance.now() - start).toBeLessThan(OPEN_AT);
   });
 
@@ -74,7 +74,7 @@ describe("the start page", () => {
   it("leads to sign-in and registration, and straight in for someone signed in", async () => {
     const server = fakeApi({ signedIn: false });
     const { unmount } = await open("/");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Every ActionVerified.Every GateGuarded.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Every Action Verified. Every Gate Guarded.");
     const hrefs = (name: string) => screen.getAllByRole("link", { name }).map((link) => link.getAttribute("href"));
     expect(new Set(hrefs("Launch Console"))).toEqual(new Set(["/login"]));
     expect(new Set(hrefs("Create Workspace"))).toEqual(new Set(["/register"]));
@@ -121,24 +121,24 @@ describe("sign-in and registration", () => {
     expect(gate()).toBe(before);
     expect(before.dataset.warm).toBe("true");
     for (const proof of ["SHA-256 Verified", "RLS Isolated", "HMAC Anchored"]) expect(screen.getByText(proof)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back to start page" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Back to overview" }).getAttribute("href")).toBe("/");
   });
 });
 
 describe("the theme", () => {
-  it("is light outside and dark inside, until one is picked for both", async () => {
+  it("is light everywhere, until someone picks dark", async () => {
     fakeApi();
-    const { user, unmount } = await open("/");
+    const { unmount } = await open("/");
     expect(document.documentElement.dataset.theme).toBe("light");
     unmount();
-    const inside = await open("/overview");
+    const { user, ...inside } = await open("/overview");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await user.click(await screen.findByRole("button", { name: "Switch to dark theme" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
-    await user.click(await screen.findByRole("button", { name: "Switch to light theme" }));
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(localStorage.getItem("heimdall.theme")).toBe("light");
+    expect(localStorage.getItem("heimdall.theme")).toBe("dark");
     inside.unmount();
-    await open("/audit");
-    expect(document.documentElement.dataset.theme).toBe("light");
+    await open("/");
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
   it("is set before the first paint by the same rule", () => {
@@ -148,7 +148,7 @@ describe("the theme", () => {
         if (chosen) localStorage.setItem("heimdall.theme", chosen); else localStorage.removeItem("heimdall.theme");
         history.replaceState(null, "", path);
         new Function(early)();
-        expect(document.documentElement.dataset.theme, `${chosen} ${path}`).toBe(themeFor(chosen, path));
+        expect(document.documentElement.dataset.theme, `${chosen} ${path}`).toBe(themeFor(chosen));
       }
     }
   });
@@ -157,7 +157,7 @@ describe("the theme", () => {
     const server = fakeApi();
     server.on("POST /audit-events/verify", () => ({ body: { valid: false, brokenAtSequence: 2, reason: "content_changed", expectedHash: "a".repeat(64), actualHash: "b".repeat(64), anchor: { status: "none" } } }));
     const { unmount } = await open("/overview");
-    await screen.findByRole("heading", { name: "Tampering found" });
+    await screen.findByRole("heading", { name: "Chain Broken." });
     expect(document.documentElement.dataset.mood).toBe("alert");
     unmount();
     expect(document.documentElement.dataset.mood).toBeUndefined();
@@ -184,14 +184,14 @@ describe("the intro", () => {
   });
 });
 
-it("keeps the audit table to five columns, and everything else in the drawer", async () => {
+it("keeps the audit table to four columns, and everything else in the drawer", async () => {
   const server = fakeApi();
   server.events.splice(0, server.events.length, event(1, { severity: "warning", ip: "10.9.8.7" }));
   const { user } = await open("/audit");
   const table = within(await screen.findByRole("table"));
-  expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Time", "Action", "Actor", "Outcome", "Short hash"]);
+  expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Event", "Actor", "Timestamp", "Status"]);
   expect(table.queryByText("10.9.8.7")).toBeNull();
-  await user.click(table.getByText("00000000…0001"));
+  await user.click(table.getByText("00000000"));
   const drawer = within(screen.getByRole("dialog", { name: "Event 1" }));
   expect(drawer.getByText("10.9.8.7")).toBeTruthy();
   expect(drawer.getByText("0".repeat(63) + "1")).toBeTruthy();
@@ -200,7 +200,7 @@ it("keeps the audit table to five columns, and everything else in the drawer", a
 it("still opens the old address of the team page", async () => {
   fakeApi();
   await open("/members");
-  expect(await screen.findByRole("heading", { name: "Team & Members" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Team & Members." })).toBeTruthy();
 });
 
 it("sets no text below 14 px", () => {

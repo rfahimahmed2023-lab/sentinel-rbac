@@ -9,7 +9,7 @@ export const contentSecurityPolicy = (apiUrl: string) => [
   "script-src 'self'",
   "style-src 'self'",
   "font-src 'self'",
-  "img-src 'self'",
+  "img-src 'self' data:", // Profile photos are data: URLs. A picture cannot run anything.
   `connect-src 'self' ${new URL(apiUrl).origin}`,
   "base-uri 'none'",
   "form-action 'none'",

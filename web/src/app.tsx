@@ -1,5 +1,5 @@
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import type { ApiClient } from "./api/client";
 import { ApiContext, useApi, useSession } from "./api/context";
@@ -35,14 +35,19 @@ export function App({ api, queryClient }: { api: ApiClient; queryClient: QueryCl
   );
 }
 
+const ENTRANCE = /^\/(login|register)\/?$/;
+const BEFORE_SIGN_IN = /^\/(login|register|forgot-password|reset-password|verify-email|invitation|accept-invite)\/?$/;
+
 function Pages() {
   const api = useApi();
   const { status } = useSession();
   const { pathname } = useLocation();
   // The start page says the same to everyone, so it waits for nothing.
   if (pathname === "/") return <LandingPage />;
-  if (status === "loading") return <Centered><BrandLogo size={40} /><span role="status" className="sr-only">Loading</span></Centered>;
-  if (status === "unreachable") {
+  // Signing in must stay possible to see and to fill in, even while the server does not answer.
+  const beforeSignIn = BEFORE_SIGN_IN.test(pathname);
+  if (status === "loading" && !ENTRANCE.test(pathname)) return <Centered><BrandLogo size={40} /><span role="status" className="sr-only">Loading</span></Centered>;
+  if (status === "unreachable" && !beforeSignIn) {
     return <Centered><Empty title="The server cannot be reached" action={<Button look="primary" onClick={() => void api.restore()}>Try again</Button>}>You may still be signed in. Check your connection.</Empty></Centered>;
   }
   return (
@@ -91,12 +96,15 @@ function SignedOutOnly() {
   const gateTime = useGateTime();
   const navigate = useNavigate();
   const { state } = useLocation() as { state: { from?: string } | null };
-  const [atStart] = useState(status);
+  // The first answer about the session. Someone who was signed in all along has no gate to wait for.
+  const first = useRef(status);
+  if (first.current === "loading") first.current = status;
   const from = state?.from ?? "/overview";
   useEffect(() => {
     if (status !== "signed-in") return;
-    const timer = setTimeout(() => void navigate(from, { replace: true, state: atStart === "signed-in" ? null : REVEAL }), atStart === "signed-in" ? 0 : gateTime);
+    const already = first.current === "signed-in";
+    const timer = setTimeout(() => void navigate(from, { replace: true, state: already ? null : REVEAL }), already ? 0 : gateTime);
     return () => clearTimeout(timer);
-  }, [status, from, gateTime, atStart, navigate]);
+  }, [status, from, gateTime, navigate]);
   return <Outlet context={useGate()} />;
 }

@@ -32,7 +32,7 @@ it.each([[768, false], [1024, false], [1280, true], [2560, true]])("at %i px sho
 it("draws the chain flat, with usable buttons, when 3D is not possible", async () => {
   fakeApi();
   const { user } = await open("/audit");
-  await user.click(await screen.findByRole("button", { name: "Event 2, not checked" }));
+  await user.click(await screen.findByRole("button", { name: /^Event #2 \w+, not checked$/ }));
   expect(screen.getByRole("dialog", { name: "Event 2" })).toBeTruthy();
 });
 

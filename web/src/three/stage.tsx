@@ -49,8 +49,10 @@ export const Lights = () => (
 );
 
 /** A 3D drawing that fills its box, and stops drawing while it is out of sight. The Canvas follows the box with a ResizeObserver. */
-export default function Stage({ children, camera, onLost }: {
+export default function Stage({ children, camera, untouched = false, onLost }: {
   children: ReactNode; camera: { position: [number, number, number]; fov: number }; onLost: () => void;
+  /** Clicks and movements go through the drawing to what lies below it. */
+  untouched?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(true);
@@ -60,8 +62,8 @@ export default function Stage({ children, camera, onLost }: {
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={box} className="absolute inset-0">
-      <Canvas dpr={[1, 1.5]} camera={camera} frameloop={inView ? "always" : "never"} aria-hidden
+    <div ref={box} className={`absolute inset-0 ${untouched ? "pointer-events-none" : ""}`}>
+      <Canvas dpr={[1, 1.5]} camera={camera} frameloop={inView ? "always" : "never"} aria-hidden {...(untouched && { style: { pointerEvents: "none" as const } })}
         gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
         onCreated={({ gl }) => gl.domElement.addEventListener("webglcontextlost", onLost)}>
         <Lights />

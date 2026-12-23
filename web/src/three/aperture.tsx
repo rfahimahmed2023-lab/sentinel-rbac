@@ -19,22 +19,26 @@ export interface ApertureProps {
   shot?: Shot | null;
   /** How much of the box the gate leaves free on each side for its light, as a share of its own size. */
   room?: number;
+  /** How far the gate is turned to the right, in radians. */
+  yaw?: number;
+  /** Sends out its beam all the time, and not only when it fires. */
+  beam?: boolean;
 }
 
 export const NOTCHES = 15;
 export const BLADES = 9;
 
 export const APERTURE_COLOR: Record<ApertureState, string> = {
-  idle: "#C8A96A", checking: "#D8BC82", verified: "#10B981", open: "#D8BC82", armed: "#C8A96A", denied: "#EF4444", locked: "#EF4444",
+  idle: "#C89B4B", checking: "#E5B45C", verified: "#10B981", open: "#D8BC82", armed: "#C8A96A", denied: "#EF4444", locked: "#EF4444",
 };
 /** Cyan, electric violet, magenta and molten gold. */
 export const PRISM = ["#22D3EE", "#8B5CF6", "#EC4899", "#F59E0B"];
-const CLOSED: Record<ApertureState, number> = { idle: 0.02, checking: 0.32, verified: -0.08, open: -1.5, armed: -0.04, denied: 1, locked: 1 };
+const CLOSED: Record<ApertureState, number> = { idle: 0.3, checking: 0.44, verified: 0.22, open: -1.5, armed: 0.18, denied: 1, locked: 1 };
 /** The blades lock tighter while the core ignites and the beam fires, and give way only after that. */
 const HELD = 0.66;
 /** How far each blade swings in: 1 is shut, 0 is open, and below 0 it leaves the opening completely. */
 export const closedness = (state: ApertureState, charge = 0, stage: Stage | null = null) =>
-  stage ? (stage === "open" ? CLOSED.open : HELD) : CLOSED[state] - (state === "idle" && charge >= NOTCHES ? 0.12 : 0);
+  stage ? (stage === "open" ? CLOSED.open : HELD) : CLOSED[state] - (state === "idle" && charge >= NOTCHES ? 0.14 : 0);
 /** A blade's turn around its pivot, in radians. */
 export const bladeAngle = (closed: number) => 0.02 + closed * 0.58;
 
@@ -48,7 +52,7 @@ const ring = (n: number) => Array.from({ length: n }, (_, i) => i);
  * The same gate as the 3D one, with the same blades and states, as an SVG. It shows while 3D loads and
  * in 2D mode. Movement is CSS, on transform and opacity only, and stops with the system's reduced-motion setting.
  */
-export function FlatAperture({ state, charge = 0, warm = false, shot = null, room = 0.1 }: ApertureProps) {
+export function FlatAperture({ state, charge = 0, warm = false, shot = null, room = 0.1, beam = false }: ApertureProps) {
   const id = useId();
   const color = APERTURE_COLOR[state];
   const alarm = state === "denied" || state === "locked";
@@ -74,8 +78,9 @@ export function FlatAperture({ state, charge = 0, warm = false, shot = null, roo
         <radialGradient id={`${id}warm`}><stop offset="0" stopColor="#fff" /><stop offset="0.3" stopColor="#F59E0B" stopOpacity="0.85" /><stop offset="0.7" stopColor="#EC4899" stopOpacity="0.55" /><stop offset="1" stopColor="#8B5CF6" stopOpacity="0" /></radialGradient>
         <radialGradient id={`${id}halo`}><stop offset="0.5" stopColor={prism[1]} stopOpacity="0" /><stop offset="0.72" stopColor={prism[1]} stopOpacity="0.32" /><stop offset="1" stopColor={prism[0]} stopOpacity="0" /></radialGradient>
         <radialGradient id={`${id}hot`}><stop offset="0" stopColor="#fff" /><stop offset="0.35" stopColor="#E0FAFF" stopOpacity="0.95" /><stop offset="1" stopColor="#A78BFA" stopOpacity="0" /></radialGradient>
-        <linearGradient id={`${id}blade`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#3A4150" /><stop offset="0.55" stopColor="#1B1F29" /><stop offset="1" stopColor="#12141C" /></linearGradient>
-        <linearGradient id={`${id}ring`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#59606F" /><stop offset="0.45" stopColor="#22262F" /><stop offset="1" stopColor="#3C4350" /></linearGradient>
+        <linearGradient id={`${id}blade`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#8A92A1" /><stop offset="0.55" stopColor="#4B5261" /><stop offset="1" stopColor="#363C49" /></linearGradient>
+        <linearGradient id={`${id}beam`} gradientUnits="userSpaceOnUse" x1="0" x2="8"><stop stopColor="#E8FDFF" /><stop offset="0.15" stopColor={PRISM[0]} /><stop offset="0.5" stopColor={PRISM[1]} /><stop offset="1" stopColor="#E5B45C" /></linearGradient>
+        <linearGradient id={`${id}ring`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#C9CED8" /><stop offset="0.45" stopColor="#6F7683" /><stop offset="1" stopColor="#A3A9B5" /></linearGradient>
       </defs>
 
       <circle r="3.2" fill={`url(#${id}halo)`} />
@@ -111,6 +116,12 @@ export function FlatAperture({ state, charge = 0, warm = false, shot = null, roo
       <g style={{ transform: `rotate(${lit * 6}deg)` }} className="gate-notches" strokeWidth="0.03" strokeLinecap="round">
         {ring(NOTCHES).map((i) => <path key={i} d="M2.12 0H2.22" transform={`rotate(${-90 - i * 24})`} stroke={i < lit ? "#FFDF9A" : "#6B7280"} />)}
       </g>
+      {beam && !alarm && (
+        <g className="gate-warm" strokeLinecap="round">
+          <path d="M0 0H14" stroke={`url(#${id}beam)`} strokeWidth="0.16" opacity="0.25" /><path d="M0 0H14" stroke={`url(#${id}beam)`} strokeWidth="0.035" />
+          <ellipse cx="2.9" rx="0.42" ry="0.62" stroke={`url(#${id}beam)`} strokeWidth="0.03" />
+        </g>
+      )}
       {state === "checking" && <path className="gate-scan" d="M2.03 0 A2.03 2.03 0 0 0 0 -2.03" stroke="#FFF1CF" strokeWidth="0.05" strokeLinecap="round" />}
       {shot?.stage === "ignition" && (
         <g className="gate-draw" strokeWidth="0.03" strokeLinecap="round">{ring(20).map((i) => <path key={i} d="M2.5 0 C1.9 0.9 1.1 0.9 0.5 0.1" stroke={prism[i % 4]} transform={`rotate(${i * 18})`} />)}</g>

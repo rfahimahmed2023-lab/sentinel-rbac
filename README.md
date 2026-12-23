@@ -19,6 +19,9 @@ npm test             # uses a scratch database, never your data
 npm run dev          # API on http://localhost:3000, emails printed in the terminal
 ```
 
+`npm run demo:seed` adds an example company, Bifrost Freight, for the "Explore Live Demo" button. Its passwords are public,
+so it refuses to run in production or on a database that is not local. After an update, run `npm run db:migrate` again.
+
 Then, in a second terminal, the app on http://localhost:5173:
 
 ```sh
@@ -48,6 +51,8 @@ npm run dev
 | `src/audit/export.ts` | JSON and CSV files, and the protection against spreadsheet formulas |
 | `src/anchor/` | External copies of the audit head: signing, the check, and the file, S3 and webhook stores |
 | `drizzle/0008_hardening.sql` | Functions for the anchor and clean-up jobs |
+| `drizzle/0009_avatars.sql` | Profile photos |
+| `src/seed-demo.ts` | The example company |
 | `src/auth/leaked-passwords.ts` | The Have I Been Pwned lookup |
 | `src/mail.ts`, `src/mail/` | Email interface with console, SMTP and Resend transports |
 | `src/jobs.ts`, `src/run-job.ts` | Scheduled anchoring and clean-up, in the server or from cron |
@@ -59,6 +64,7 @@ npm run dev
 | `test/attacks.test.ts` | Replay, guessing, account discovery, cross-company and forged-token tests |
 | `test/rbac.test.ts` | Permission matrix, escalation, last Owner, step-up, kill-switch and invitation tests |
 | `test/anchor.test.ts`, `test/hardening.test.ts` | Database rewrite, anchor stores, leaked passwords, headers, CORS, CSRF, clean-up, email |
+| `test/avatar.test.ts` | Hostile, oversized and foreign pictures, limits and audit events |
 | `test/audit.test.ts`, `test/audit-api.test.ts` | Tampering, audit access, search, export and CSV formula tests |
 
 To change the schema, edit `src/db/schema/`, run `npx drizzle-kit generate --name what_changed`, review the
@@ -79,6 +85,7 @@ All under `/v1/auth`. Every request except `GET` must carry the dashboard's `Ori
 | `POST /logout` | Cookie | Ends the session |
 | `POST /switch-organization` | Access token | Access token for another of the user's companies |
 | `GET /me` | Access token | User, companies and active company |
+| `PATCH /me/avatar`, `DELETE /me/avatar` | Access token | Sets or removes the own profile photo |
 | `GET /sessions`, `DELETE /sessions/{id}` | Access token | List and end own devices |
 | `POST /password/forgot`, `POST /password/reset` | | Reset by email |
 | `POST /password/change` | Access token and current password | Changes it and signs out other devices |
@@ -289,7 +296,15 @@ blocks everything, `X-Frame-Options: DENY`, `nosniff`, no referrer and, on https
 
 **Only `APP_ORIGIN` can read answers or change anything.** CSRF is stopped three times: the refresh cookie is
 `SameSite=Strict`, anything but `GET` needs the dashboard's `Origin`, and bodies must be JSON. On https the cookie is named
-`__Secure-sentinel_refresh`, so nobody can plant one over plain http. Bodies over 16 KB get 413.
+`__Secure-sentinel_refresh`, so nobody can plant one over plain http. Bodies over 16 KB get 413. Only a profile photo may
+have 65 KB.
+
+**A profile photo can only be a picture.** It is a `data:` URL of at most 64 KB, WebP, JPEG or PNG, and its first bytes must
+match its type. SVG is refused because it can carry scripts. A person can change it 20 times an hour, only their own, and each
+change is in the audit log with its type and size but not the picture.
+
+*Limit:* `GET /members` returns the photos inside the list, so a full page of large photos weighs a few megabytes. With many
+people, move them to a file store.
 
 **Old sign-in data is deleted daily.** Sign-in attempts and ended sessions go after 30 days, used links after 7. The app role
 cannot delete them itself: a database function does it with fixed times, so a compromised app cannot wipe recent traces.

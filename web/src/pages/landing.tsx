@@ -1,7 +1,7 @@
-import { Check, Fingerprint, KeyRound, Layers } from "lucide-react";
+import { Check, KeyRound } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { type CSSProperties, type ReactNode, useState } from "react";
-import { Link } from "react-router";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
 import { useSession } from "../api/context";
 import { PERMISSIONS, type SystemRole } from "../api/types";
 import { BrandLogo } from "../brand/brand-logo";
@@ -9,7 +9,9 @@ import { RoleInsignia } from "../brand/role-badge";
 import { usePageTitle } from "../lib/hooks";
 import { PERMISSION_INFO, ROLE_GRANTS, ROLE_ORDER } from "../lib/permissions";
 import { Aperture } from "../three/aperture";
+import { Accent } from "../ui/bits";
 import { buttonStyle } from "../ui/button";
+import { DemoButton } from "../ui/demo-button";
 import { PulseButton } from "../ui/pulse-button";
 import { ThemeToggle } from "../ui/theme-toggle";
 
@@ -20,25 +22,28 @@ const LARGE = "min-h-[52px]! rounded-full! px-7! text-body!";
 export function LandingPage() {
   usePageTitle("Every action verified");
   const { status } = useSession();
+  const { hash } = useLocation();
+  // A link from another page, such as "Documentation" on the sign-in page, names a section.
+  useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.(); }, [hash]);
   // Someone who is still signed in goes straight in.
   const console = status === "signed-in" ? "/overview" : "/login";
   return (
     <div id="top">
       <a href="#main" className="sr-only z-50 rounded-control bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
       <header className="fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-[max(12px,env(safe-area-inset-top))]">
-        <nav aria-label="Main" className="flex w-full max-w-[820px] items-center gap-1 rounded-full border border-line bg-[color-mix(in_srgb,var(--color-panel)_84%,transparent)] p-1.5 pl-5 max-[400px]:pl-3 shadow-float backdrop-blur-xl">
+        <nav aria-label="Main" className="flex w-full max-w-[820px] items-center gap-1 rounded-full border border-line bg-[color-mix(in_srgb,var(--color-panel)_84%,transparent)] p-1.5 pl-4 shadow-[0_12px_32px_rgb(20_18_36/0.1)] backdrop-blur-xl max-[400px]:pl-3">
           <a href="#top" className="mr-auto flex min-h-11 items-center" aria-label="Heimdall, top of the page"><BrandLogo size={26} withName /></a>
-          {SECTIONS.map(([to, label]) => <a key={to} href={to} className="hidden min-h-11 items-center rounded-full px-4 text-cell font-medium text-muted hover:text-ink md:flex">{label}</a>)}
+          {SECTIONS.map(([to, label]) => <a key={to} href={to} className="hidden min-h-11 items-center rounded-full px-4 text-cell font-medium text-muted transition-colors duration-150 hover:text-ink md:flex">{label}</a>)}
           <ThemeToggle className="rounded-full!" />
           <Link to={console} className={buttonStyle("primary", "min-h-11! rounded-full! px-5! max-[400px]:px-3!")}>Launch Console</Link>
         </nav>
       </header>
       <main id="main" tabIndex={-1} className="focus:outline-none">
-        <Hero console={console} />
+        <Hero console={console} signedIn={status === "signed-in"} />
         <Roles />
         <Proofs />
         <section data-theme="dark" className="vault mx-3 mb-3 overflow-hidden rounded-[32px] px-6 py-20 text-center md:mx-6 md:py-28">
-          <h2 className="mx-auto max-w-[16ch] font-display text-[clamp(34px,4.6vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">Put a watchman at your gate.</h2>
+          <h2 className="mx-auto max-w-[16ch] text-[clamp(34px,4.6vw,60px)] leading-[1.05] tracking-[-0.03em]">Put a watchman at your <Accent>gate.</Accent></h2>
           <p className="mx-auto mt-5 max-w-[46ch] text-muted">Create a workspace and you become its first Owner. Everyone else comes in by invitation.</p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
             <Link to="/register" className={buttonStyle("primary", LARGE)}>Create Workspace</Link>
@@ -47,51 +52,59 @@ export function LandingPage() {
         </section>
       </main>
       <footer className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-8 gap-y-3 px-safe py-10 pb-safe text-cell text-muted">
-        <BrandLogo size={24} withName />
-        <nav aria-label="Sections" className="flex flex-wrap gap-x-6">{SECTIONS.map(([to, label]) => <a key={to} href={to} className="flex min-h-11 items-center hover:text-ink">{label}</a>)}</nav>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink"><BrandLogo size={24} withName /><span className="font-medium text-muted">Designed and built by <span className="font-semibold text-ink">Fahim Ahmed Rafi</span></span></div>
+        <nav aria-label="Sections" className="flex flex-wrap gap-x-6">{SECTIONS.map(([to, label]) => <a key={to} href={to} className="flex min-h-11 items-center font-medium hover:text-ink">{label}</a>)}</nav>
       </footer>
     </div>
   );
 }
 
-/** Light on the left, a dark pillar on the right, and the gate standing in the wall between them. */
-function Hero({ console }: { console: string }) {
+/**
+ * Light on the left, a dark pillar on the right, and the gate standing in the wall between them. The words lie above
+ * the drawing, and the drawing takes no clicks: only a circle inside the gate does, below the words.
+ */
+function Hero({ console, signedIn }: { console: string; signedIn: boolean }) {
   const [pulse, setPulse] = useState(0);
   const fire = () => setPulse((n) => n + 1);
   return (
-    <section className="relative overflow-clip lg:grid lg:min-h-[max(680px,min(100dvh,1100px))] lg:items-center">
-      <div data-theme="dark" className="vault hidden! lg:absolute! lg:inset-y-0 lg:right-0 lg:block! lg:w-[35%]" aria-hidden />
-      <div className="relative z-10 mx-auto w-full max-w-[1760px] px-safe pt-32 pb-6 pointer-events-none lg:px-[clamp(32px,5vw,96px)]! lg:py-28 *:pointer-events-auto">
-        <h1 className="max-w-[12ch] text-hero font-bold lg:max-w-[42vw]">
-          <span className="block">Every Action</span><span className="serif-line">Verified.</span>
-          <span className="block">Every Gate</span><span className="serif-line">Guarded.</span>
-        </h1>
-        <p className="mt-7 max-w-[40ch] text-[18px] leading-[1.6] text-muted lg:max-w-[min(40ch,36vw)]">Heimdall gives each company its own roles, members and audit log. Every action is chained to the one before it, so nobody can quietly rewrite history.</p>
-        <div className="mt-9 flex flex-wrap gap-3 lg:max-w-[38vw]">
+    <section className="relative overflow-clip lg:grid lg:min-h-[max(660px,min(100dvh,1100px))] lg:items-center">
+      <div data-theme="dark" className="vault pointer-events-none hidden! lg:absolute! lg:inset-y-0 lg:right-0 lg:block! lg:w-[35%]" aria-hidden />
+      <div className="pointer-events-none relative z-20 mx-auto w-full max-w-[1920px] px-safe pt-32 lg:px-[clamp(28px,4.4vw,96px)]! lg:py-28 *:pointer-events-auto *:w-fit">
+        <h1 className="text-hero whitespace-nowrap lg:text-[clamp(35px,3.72vw,82px)]"><span className="block">Every Action Verified.</span>{" "}<span className="accent mt-[0.06em] block text-[1.34em]! leading-[1]!">Every Gate Guarded.</span></h1>
+        <p className="mt-6 max-w-[42ch] text-[18px] leading-[1.6] font-medium text-muted lg:max-w-[min(42ch,36vw)]">Heimdall gives each company its own roles, members and audit log. Every action is chained to the one before it, so nobody can quietly rewrite history.</p>
+        <div className="mt-9 flex max-w-full flex-wrap gap-3 lg:max-w-[40vw]">
           <Link to={console} className={buttonStyle("primary", LARGE)}>Launch Console</Link>
           <Link to="/register" className={buttonStyle("secondary", LARGE)}>Create Workspace</Link>
+          {!signedIn && <DemoButton onStart={fire} className={LARGE} />}
         </div>
       </div>
       {/* On a phone the wall lies flat: light above, dark below, and the gate across the edge. */}
-      <div className="relative h-[clamp(420px,112vw,620px)] lg:absolute lg:inset-0 lg:h-auto">
-        <div data-theme="dark" className="vault absolute! inset-x-0 top-[34%] bottom-0 lg:hidden!" aria-hidden />
-        <div className="absolute top-[44%] left-1/2 aspect-square w-[min(118vw,600px)] -translate-1/2 lg:top-1/2 lg:left-[65%] lg:w-[min(58vw,112dvh,1000px)]">
-          <div className="pedestal" aria-hidden />
-          <div className="absolute inset-[17%] z-10 cursor-pointer rounded-full" onClick={fire} aria-hidden title="Fire Bifrost Pulse" />
-          <Aperture state="idle" pulse={pulse} room={0.42} className="size-full" />
+      <div className="pointer-events-none relative h-[clamp(430px,116vw,640px)] lg:absolute lg:inset-0 lg:h-auto">
+        <div data-theme="dark" className="vault absolute! inset-x-0 top-[40%] bottom-0 lg:hidden!" aria-hidden />
+        <Aperture state="idle" pulse={pulse} beam yaw={0.62} room={0.36} className="absolute! inset-x-0 top-0 bottom-[72px] lg:inset-y-0 lg:right-0 lg:left-[42%]" />
+        <div className="pointer-events-auto absolute top-[calc(50%-36px)] left-1/2 z-10 size-[min(44vw,240px)] -translate-1/2 cursor-pointer rounded-full lg:top-1/2 lg:left-[71%] lg:size-[min(17vw,34dvh)]" data-testid="gate-target" onClick={fire} aria-hidden title="Fire Bifrost Pulse" />
+        <div data-theme="dark" className="pointer-events-auto absolute bottom-5 left-1/2 z-20 -translate-x-1/2 text-ink lg:bottom-[max(28px,5dvh)] lg:left-[82.5%] xl:left-[80%]"><PulseButton onFire={fire} /></div>
+        <div className="absolute bottom-[max(32px,6dvh)] left-[47%] z-10 hidden flex-col items-start gap-2.5 lg:flex">
+          <Pill label="SHA-256 Chain" value="Verified" /><Pill label="Multi-Tenant RLS" value="Active" />
         </div>
-        <div data-theme="dark" className="absolute inset-x-0 bottom-6 z-10 flex justify-center text-ink lg:right-auto lg:bottom-[max(28px,5dvh)] lg:left-[65%] lg:-translate-x-1/2"><PulseButton onFire={fire} /></div>
-        <Telemetry icon={Fingerprint} title="SHA-256 Chain" className="top-[17%] right-[2.4vw]">Each event holds the hash of the one before it.</Telemetry>
-        <Telemetry icon={Layers} title="Multi-Tenant RLS" className="right-[2.4vw] bottom-[17%]">PostgreSQL keeps each company to its own rows.</Telemetry>
+        <Lines />
       </div>
     </section>
   );
 }
 
-const Telemetry = ({ icon: Icon, title, className, children }: { icon: typeof Layers; title: string; className: string; children: ReactNode }) => (
-  <div data-theme="dark" className={`panel absolute! z-10 hidden w-[clamp(190px,15.5vw,250px)] p-4 lg:block ${className}`}>
-    <div className="flex items-center gap-2 text-cell font-semibold"><Icon className="size-[18px] shrink-0 text-gold" aria-hidden />{title}</div>
-    <p className="mt-1.5 text-caption text-muted">{children}</p>
+const Pill = ({ label, value }: { label: string; value: string }) => (
+  <span className="inline-flex items-center gap-2.5 rounded-full border border-line bg-panel/80 px-4 py-2 text-caption font-medium text-muted shadow-[0_8px_24px_rgb(20_18_36/0.1)] backdrop-blur-md">
+    <span aria-hidden className="size-2 rounded-full bg-champagne" />{label}: <span className="font-bold text-ink">{value}</span>
+  </span>
+);
+
+/** Fine lines with small labels, as on an instrument. They name what the code does, and measure nothing. */
+const Lines = () => (
+  <div data-theme="dark" aria-hidden className="absolute inset-y-0 right-0 hidden w-[17%] text-ink/70 xl:block">
+    {[["top-[15%]", "GENESIS", "HEAD"], ["bottom-[17%]", "PREV_HASH", "HASH"]].map(([place, from, to]) => (
+      <div key={place} className={`absolute inset-x-[12%] ${place} flex items-center gap-3`}><span className="data">{from}</span><span className="h-px flex-1 bg-gradient-to-r from-white/30 to-champagne/50" /><span className="data">{to}</span></div>
+    ))}
   </div>
 );
 
@@ -116,7 +129,7 @@ function Roles() {
         <motion.div key={role} {...slide} aria-hidden data-testid="watermark" className="pointer-events-none absolute right-[2%] bottom-[-0.14em] -z-10 font-serif text-[clamp(150px,30vw,520px)] leading-none text-ink/[0.07] italic select-none">{nameOf(role)}</motion.div>
       </AnimatePresence>
       <div className="mx-auto max-w-[1360px]">
-        <h2 className="max-w-[18ch] font-display text-[clamp(32px,4vw,52px)] leading-[1.08] font-bold tracking-[-0.03em]">Four roles, and nothing by default.</h2>
+        <h2 className="max-w-[18ch] text-[clamp(32px,4vw,52px)] leading-[1.08] tracking-[-0.03em]">Four roles, and <Accent>nothing by default.</Accent></h2>
         <p className="mt-4 max-w-[52ch] text-muted">What a role does not list, the server refuses, and the refusal goes into the log. Pick one to see exactly what it holds.</p>
         <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(280px,340px)_1fr] lg:gap-20">
           <div role="group" aria-label="Role" className="grid grid-cols-2 gap-3 lg:grid-cols-1">
@@ -129,7 +142,7 @@ function Roles() {
             ))}
           </div>
           <div aria-live="polite" className="lg:min-h-[430px]">
-            <h3 className="font-display text-title font-bold text-[var(--tint)] transition-colors duration-500">{nameOf(role)}</h3>
+            <h3 className="text-title text-[var(--tint)] transition-colors duration-500">{nameOf(role)}</h3>
             <p className="mt-3 max-w-[54ch] text-[18px] leading-[1.6]">{ROLES[role].about}</p>
             <ul className="mt-9 grid gap-x-12 gap-y-4 xl:grid-cols-2" aria-label={`What ${nameOf(role)} may do`}>
               {grants.map((permission) => (
@@ -165,7 +178,7 @@ function Proofs() {
 
 const Proof = ({ id, title, code, children }: { id?: string; title: ReactNode; code: string; children: ReactNode }) => (
   <section id={id} className="grid scroll-mt-24 gap-x-16 gap-y-5 border-b border-line py-14 last:border-b-0 md:py-20 lg:grid-cols-[5fr_6fr]">
-    <h2 className="max-w-[16ch] font-display text-[clamp(28px,3vw,42px)] leading-[1.12] font-bold tracking-[-0.025em]">{title}</h2>
-    <div><p className="max-w-[58ch] text-[18px] leading-[1.7] text-muted">{children}</p><code className="data mt-6 inline-block max-w-full rounded-control border border-line bg-panel px-4 py-2.5 [overflow-wrap:anywhere]">{code}</code></div>
+    <h2 className="max-w-[16ch] text-[clamp(28px,3vw,42px)] leading-[1.12] tracking-[-0.025em]">{title}</h2>
+    <div><p className="max-w-[58ch] text-[18px] leading-[1.7] font-medium text-muted">{children}</p><code className="data mt-6 inline-block max-w-full rounded-control border border-line bg-panel px-4 py-2.5 [overflow-wrap:anywhere]">{code}</code></div>
   </section>
 );

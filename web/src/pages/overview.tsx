@@ -8,7 +8,7 @@ import { count, formatAgo, formatClock } from "../lib/format";
 import { useCountdown, usePageTitle } from "../lib/hooks";
 import { explain, useVerify, useVerifyOnArrival } from "../shell/verify";
 import { Aperture, type ApertureState } from "../three/aperture";
-import { Dot, PageHeader, Rolling } from "../ui/bits";
+import { Accent, Badge, Dot, Rolling } from "../ui/bits";
 import { Button } from "../ui/button";
 import { Orb } from "../ui/orb";
 import { PulseButton } from "../ui/pulse-button";
@@ -32,25 +32,24 @@ export function OverviewPage() {
   const pending = running || (mayRead && !check && !error);
 
   const state: ApertureState = pending ? "checking" : result?.tone === "threat" ? "locked" : result?.tone === "verified" ? "verified" : "idle";
-  const headline = pending ? "Checking every event" : result?.title ?? (mayRead ? "The check did not finish" : `Welcome to ${company?.name ?? "Heimdall"}`);
+  // The headline says what is true now. It never says "Verified" about a chain that is not.
+  const word = pending ? "Verifying." : result ? (result.tone === "threat" ? "Broken." : "Verified.") : "Unchecked.";
   const detail = pending ? "The server recomputes each hash and compares the log with its anchor."
-    : result?.detail ?? (mayRead ? "Nothing is known about the chain until one does. Try again." : "Your role does not include the audit log. Everything you can open is in the navigation.");
+    : result?.detail ?? (mayRead ? "Nothing is known about the chain until one does. Try again." : `You are signed in to ${company?.name ?? "your company"}. Your role does not include the audit log. Everything you can open is in the navigation.`);
 
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title="Overview" />
       <section aria-label="Chain integrity" className="panel grid overflow-hidden lg:grid-cols-[6fr_7fr]">
         <div data-theme="dark" className="vault h-[340px] sm:h-[420px] lg:h-auto lg:min-h-[480px]">
-          <div className="spotlight" aria-hidden />
-          <Aperture state={state} pulse={pulse} room={0.24} className="absolute! inset-0 bottom-12!" />
-          <div className="absolute inset-[20%] cursor-pointer rounded-full" onClick={fire} aria-hidden />
-          <div className="absolute inset-x-0 bottom-5 flex justify-center"><PulseButton onFire={fire} /></div>
+          <Aperture state={state} pulse={pulse} beam={state !== "locked"} yaw={0.55} room={0.22} className="absolute! inset-0 bottom-14!" />
+          <div className="absolute top-[calc(50%-28px)] left-1/2 z-10 size-[clamp(120px,16vw,240px)] -translate-1/2 cursor-pointer rounded-full" data-testid="gate-target" onClick={fire} aria-hidden />
+          <div className="absolute bottom-5 left-1/2 z-20 -translate-x-1/2"><PulseButton onFire={fire} /></div>
         </div>
         <div className="flex flex-col justify-center gap-8 border-t border-line p-6 sm:p-8 lg:border-t-0 lg:border-l xl:p-12">
           <div className="space-y-3" aria-live="polite">
-            {pending && <Orb size={44} />}
-            <h2 className={`flex items-center gap-3 text-[clamp(26px,2.3vw,34px)] leading-[1.15] tracking-[-0.02em] ${result?.tone === "threat" && !pending ? "text-threat" : ""}`}>{headline}{state === "verified" && <Dot tone="verified" live />}</h2>
-            <p className="max-w-[56ch] text-muted">{detail}</p>
+            <h1 className={`text-title ${result?.tone === "threat" && !pending ? "text-threat" : ""}`}>{mayRead ? <>Chain <Accent>{word}</Accent></> : <>Welcome <Accent>Back.</Accent></>}</h1>
+            {mayRead && <div className="flex min-h-8 items-center">{pending ? <span className="flex items-center gap-2.5 text-cell font-semibold"><Orb size={28} />Checking every event</span> : result ? <Badge tone={result.tone}><Dot tone={result.tone} live={state === "verified"} />{result.title}</Badge> : <Badge tone="threat">The check did not finish</Badge>}</div>}
+            <p className="max-w-[56ch] font-medium text-muted">{detail}</p>
           </div>
           {mayRead && (
             <>
@@ -115,7 +114,7 @@ function CommandStrip({ anchor, pending }: { anchor: ReturnType<typeof useAnchor
 function ActionCard({ icon: Icon, title, busy = false, active = false, to, onClick, children }: {
   icon: LucideIcon; title: string; busy?: boolean; active?: boolean; to?: string; onClick?: () => void; children: ReactNode;
 }) {
-  const look = "spot group flex min-h-[92px] w-full min-w-0 items-center gap-4 rounded-card border border-line bg-panel p-5 shadow-[var(--panel-shadow)] text-left transition-[transform,background-color] duration-150 hover:bg-hover active:scale-[0.985] disabled:cursor-progress";
+  const look = "spot group flex min-h-[92px] w-full min-w-0 items-center gap-4 rounded-card border border-line bg-panel p-5 shadow-[var(--panel-shadow)] text-left transition-colors duration-150 hover:bg-hover active:bg-active disabled:cursor-progress";
   const inside = (
     <>
       <span className={`flex size-11 shrink-0 items-center justify-center rounded-control border transition-colors duration-150 ${active ? "border-gold/40 text-gold" : "border-line text-muted group-hover:border-line-strong group-hover:text-ink"}`}>
@@ -129,7 +128,7 @@ function ActionCard({ icon: Icon, title, busy = false, active = false, to, onCli
 }
 
 const Reading = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div><dt className="text-caption text-muted">{label}</dt><dd className="mt-1 font-mono text-[19px] leading-tight text-ink tabular-nums">{children}</dd></div>
+  <div><dt className="text-caption text-muted">{label}</dt><dd className="mt-1 font-mono text-[20px] leading-tight font-semibold text-ink tabular-nums">{children}</dd></div>
 );
 
 function RecentAlerts() {

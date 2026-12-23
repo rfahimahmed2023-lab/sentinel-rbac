@@ -19,6 +19,8 @@ export const users = pgTable(
     email: text("email").notNull(),
     name: text("name").notNull(),
     passwordHash: text("password_hash").notNull(),
+    /** A small picture as a data: URL. The API checks what is inside, and the database holds the shape and size. */
+    avatarUrl: text("avatar_url"),
     status: userStatus("status").notNull().default("active"),
     emailVerifiedAt: timestamptz("email_verified_at"),
     /** Set by a password reset. Failed sign-ins before it no longer count towards a lockout. */
@@ -30,6 +32,8 @@ export const users = pgTable(
     unique("users_email_key").on(t.email),
     check("users_email_normalized", sql`${t.email} = lower(btrim(${t.email}))`),
     check("users_password_argon2id", sql`${t.passwordHash} like '$argon2id$%'`),
+    // \u003B is the semicolon, at which drizzle-kit would cut the statement in two.
+    check("users_avatar_small_image", sql`${t.avatarUrl} ~ '^data:image/(webp|jpeg|png)\\u003Bbase64,[A-Za-z0-9+/]+={0,2}$' and octet_length(${t.avatarUrl}) <= 65536`),
   ],
 );
 

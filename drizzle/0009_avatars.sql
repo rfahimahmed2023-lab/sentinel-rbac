@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "avatar_url" text;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_avatar_small_image" CHECK ("users"."avatar_url" ~ '^data:image/(webp|jpeg|png)\u003Bbase64,[A-Za-z0-9+/]+={0,2}$' and octet_length("users"."avatar_url") <= 65536);

@@ -1,22 +1,18 @@
 import { createContext, type ReactNode, useContext, useLayoutEffect, useState } from "react";
-import { useLocation } from "react-router";
 
 export type Theme = "light" | "dark";
 
-const KEY = "heimdall.theme"; // A display preference, like the 2D view.
-const CANVAS: Record<Theme, string> = { light: "#F7F5F0", dark: "#09080C" };
-const OPEN = /^\/(login|register|forgot-password|reset-password|verify-email|invitation|accept-invite)?\/?$/;
+const KEY = "heimdall.theme"; // A display preference. Nothing about the session is ever stored.
+const CANVAS: Record<Theme, string> = { light: "#F5F2EB", dark: "#09080C" };
 
-/** Light for the pages outside, dark for the dashboard, until the person picks one for everything. The same rule as public/theme.js. */
-export const themeFor = (chosen: string | null, pathname: string): Theme =>
-  chosen === "light" || chosen === "dark" ? chosen : OPEN.test(pathname) ? "light" : "dark";
+/** Light, until the person picks dark. The same rule as public/theme.js. */
+export const themeFor = (chosen: string | null): Theme => (chosen === "dark" ? "dark" : "light");
 
 const ThemeContext = createContext<{ theme: Theme; toggle: () => void }>({ theme: "light", toggle: () => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
   const [chosen, setChosen] = useState(() => localStorage.getItem(KEY));
-  const theme = themeFor(chosen, pathname);
+  const theme = themeFor(chosen);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector("meta[name=theme-color]")?.setAttribute("content", CANVAS[theme]);

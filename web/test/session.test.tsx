@@ -12,7 +12,7 @@ describe("tokens", () => {
     await user.type(screen.getByLabelText("Email"), "me@example.com");
     await user.type(screen.getByLabelText("Password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { name: "Chain Verified." });
     await api.confirmPassword(PASSWORD);
 
     expect(server.sent("GET", "/v1/auth/me")[0]!.headers.get("Authorization")).toMatch(/^Bearer access-\d+$/);
@@ -26,7 +26,7 @@ describe("tokens", () => {
   it("come back after a reload through the cookie, without asking for the password", async () => {
     const server = fakeApi();
     await open("/team");
-    expect(await screen.findByRole("heading", { name: "Team & Members" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Team & Members." })).toBeTruthy();
     const [refresh] = server.sent("POST", "/refresh");
     expect(refresh!.init).toMatchObject({ credentials: "include", keepalive: true });
     expect(server.sent("POST", "/login")).toEqual([]);
@@ -60,7 +60,7 @@ describe("tokens", () => {
     await screen.findByText("Max Member");
     server.endSession();
     await expect(api.call("/v1/auth/me")).rejects.toMatchObject({ code: "not_signed_in" });
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Enter the Gate." })).toBeTruthy();
     expect(screen.queryByText("Max Member")).toBeNull();
     expect(api.getState()).toEqual({ status: "signed-out", organizationId: null, steppedUpUntil: null });
   });
@@ -84,7 +84,7 @@ describe("signing in", () => {
     await user.type(await screen.findByLabelText("Email"), "me@example.com");
     await user.type(screen.getByLabelText("Password"), PASSWORD);
     await user.keyboard("{Enter}");
-    expect(await screen.findByRole("heading", { name: "Team & Members" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Team & Members." })).toBeTruthy();
   });
 
   it("counts down a lockout, for that address only, and blocks the button meanwhile", async () => {

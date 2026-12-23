@@ -1,18 +1,19 @@
-import { Download } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { ChevronDown, Download, FlaskConical, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   useActiveCompany, useAnchor, useAuditEvents, useCompany, useEventsAround, useGenesis, useLatestEvents, useMembers, usePermissions,
 } from "../api/context";
-import type { AuditEvent, AuditFilters, Severity } from "../api/types";
+import type { AuditEvent, AuditFilters, Severity, Verification } from "../api/types";
 import { LottieIndicator } from "../brand/lottie-indicator";
 import { ACTION_NAMES, actionLabel, CATEGORIES, type Category, count, formatAgo, shortHash } from "../lib/format";
 import { useMediaQuery, usePageTitle, useWide } from "../lib/hooks";
+import { useFlat } from "../lib/motion";
+import { briefly, simulateTamper } from "../lib/tamper";
 import { blockState, explain, useVerify } from "../shell/verify";
-import { Chain, FlatChain } from "../three/chain";
-import { chipControl, FilterChip, PageHeader, Rolling, SummaryCards } from "../ui/bits";
-import { Button, buttonStyle } from "../ui/button";
-import { Menu } from "../ui/menu";
+import { Chain, type ChainBlock, FlatChain, SWEEP_STEP } from "../three/chain";
+import { Accent, chipControl, FilterChip, PageHeader, Rolling, Segments } from "../ui/bits";
+import { Button } from "../ui/button";
 import { Orb } from "../ui/orb";
 import { Empty, ErrorNote, ErrorPanel, NoAccess, SkeletonRows } from "../ui/states";
 import { EventInspector, EventList } from "./audit-list";
@@ -23,10 +24,13 @@ const startOfDay = (day: string, plus = 0) => {
   return new Date(year!, month! - 1, date! + plus).toISOString();
 };
 
+const TITLE = <>Audit <Accent>Chain.</Accent></>;
+const ID = /^[0-9a-f-]{36}$/i;
+
 export function AuditPage() {
   usePageTitle("Audit logs");
   const permissions = usePermissions();
-  if (permissions && !permissions.has("audit.read")) return <><PageHeader title="Audit Logs & 3D Chain" /><div className="mt-6"><NoAccess what="the audit log" /></div></>;
+  if (permissions && !permissions.has("audit.read")) return <><PageHeader title={TITLE} /><div className="mt-6"><NoAccess what="the audit log" /></div></>;
   return <AuditLog mayExport={permissions?.has("audit.export") ?? false} />;
 }
 
@@ -35,12 +39,17 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
   const [params, setParams] = useSearchParams();
   const [category, setCategory] = useState<Category>("all");
   const [action, setAction] = useState("");
-  const [actorId, setActorId] = useState("");
   const [severity, setSeverity] = useState<Severity | "">("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState<AuditEvent | null>(null);
   const members = useMembers().data?.members ?? [];
+  const check = useVerify().check;
+  const chain = useRef<HTMLDivElement>(null);
+  // The person is part of the address, so the search bar can link to one person's trail.
+  const actor = params.get("actor") ?? "";
+  const actorId = ID.test(actor) ? actor : "";
+  const setActorId = (id: string) => setParams((now) => { if (id) now.set("actor", id); else now.delete("actor"); return now; }, { replace: true });
 
   const filters: AuditFilters = {
     action: action || undefined, actorId: actorId || undefined, severity: severity || undefined,
@@ -52,59 +61,70 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
   const loaded = data?.pages.flatMap((page) => page.events) ?? [];
   const shown = loaded.filter(CATEGORIES.find(({ id }) => id === category)!.test);
 
-  // The API filters by exact action only, so the four cards filter what is loaded and fetch on until a screenful is found.
+  // The API filters by exact action only, so the tabs filter what is loaded and fetch on until a screenful is found.
   const pages = data?.pages.length ?? 0;
   useEffect(() => {
     if (category !== "all" && shown.length < 20 && hasNextPage && !isFetchingNextPage && pages < 6) void fetchNextPage();
   }, [category, shown.length, hasNextPage, isFetchingNextPage, pages, fetchNextPage]);
 
-  // A link from the overview names an event.
-  const wanted = Number(params.get("event"));
-  const linked = wanted ? loaded.find((event) => event.sequence === wanted) : undefined;
+  // A link from the overview or the search names an event, which can be older than the loaded page.
+  const named = Number(params.get("event"));
+  const wanted = Number.isSafeInteger(named) && named > 0 ? named : null;
+  const listed = loaded.find((event) => event.sequence === wanted);
+  const around = useEventsAround(data && wanted && !listed ? wanted : null).data;
+  const linked = wanted ? listed ?? around?.find((event) => event.sequence === wanted) : undefined;
   const inspected = open ?? linked;
   function close() {
     setOpen(null);
-    if (params.has("event")) setParams({}, { replace: true });
+    if (params.has("event")) setParams((now) => { now.delete("event"); return now; }, { replace: true });
+  }
+  /** Shows the row's core above, moved forward, beside the proof. */
+  function openRow(event: AuditEvent) {
+    chain.current?.scrollIntoView?.({ block: "center" });
+    setOpen(event);
   }
   function clear() { setAction(""); setActorId(""); setSeverity(""); setFrom(""); setTo(""); }
+  const alerts = loaded.filter(CATEGORIES.find(({ id }) => id === "alerts")!.test).length;
+  const active = Object.values(filters).filter(Boolean).length;
 
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title="Audit Logs & 3D Chain" actions={mayExport && <ExportButton filters={filters} disabled={backwards} />}>
-        Every event carries the hash of the one before it, so a change anywhere breaks the chain.
-      </PageHeader>
-      <ChainPanel selected={inspected?.sequence ?? null} onSelect={setOpen} />
+      <PageHeader title={TITLE}>{data ? summary(check?.result, alerts, loaded.length, hasNextPage) : "Loading the newest events."}</PageHeader>
+      <div ref={chain} className="scroll-mt-24"><ChainPanel selected={inspected?.sequence ?? null} onSelect={setOpen} /></div>
 
       <section aria-label="Event stream" className="space-y-5">
-        <SummaryCards label="Kind of event" active={category} onSelect={setCategory}
-          cards={CATEGORIES.map(({ id, label, test }) => ({ id, label, value: data ? loaded.filter(test).length : "…" }))} />
-        <p className="text-caption text-muted">{data ? `The cards count the ${count(loaded.length, "event")} loaded so far, newest first.` : "Loading the newest events."}</p>
-        <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="Filters">
-          <FilterChip label="Action" value={action} shown={actionLabel(action)} onClear={() => setAction("")}>
-            <select aria-label="Action" className={chipControl} value={action} onChange={(e) => setAction(e.target.value)}>
-              <option value="">Any action</option>{ACTION_NAMES.map((name) => <option key={name} value={name}>{actionLabel(name)}</option>)}
-            </select>
-          </FilterChip>
-          <FilterChip label="Actor" value={actorId} shown={members.find((member) => member.userId === actorId)?.name} onClear={() => setActorId("")}>
-            <select aria-label="Actor" className={chipControl} value={actorId} onChange={(e) => setActorId(e.target.value)}>
-              <option value="">Anyone</option>{members.map((member) => <option key={member.userId} value={member.userId}>{member.name} ({member.email})</option>)}
-            </select>
-          </FilterChip>
-          <FilterChip label="Severity" value={severity} onClear={() => setSeverity("")}>
-            <select aria-label="Severity" className={chipControl} value={severity} onChange={(e) => setSeverity(e.target.value as Severity | "")}>
-              <option value="">Any severity</option><option value="info">Info</option><option value="warning">Warning</option><option value="critical">Critical</option>
-            </select>
-          </FilterChip>
-          <FilterChip label="From" value={from} onClear={() => setFrom("")}><DateInput label="From" value={from} onChange={setFrom} /></FilterChip>
-          <FilterChip label="To" value={to} onClear={() => setTo("")}><DateInput label="To" value={to} onChange={setTo} /></FilterChip>
-          {filtered && <Button look="ghost" onClick={clear}>Clear filters</Button>}
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <Segments label="Kind of event" value={category} onChange={setCategory}
+            options={CATEGORIES.map(({ id, label }) => ({ id, label: id === "alerts" && data ? `${label} (${alerts})` : label }))} />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Filters active={active} onClear={clear} more={mayExport && !backwards && <ExportButton filters={filters} format="json" />}>
+              <FilterChip label="Action" value={action} shown={actionLabel(action)} onClear={() => setAction("")}>
+                <select aria-label="Action" className={chipControl} value={action} onChange={(e) => setAction(e.target.value)}>
+                  <option value="">Any action</option>{ACTION_NAMES.map((name) => <option key={name} value={name}>{actionLabel(name)}</option>)}
+                </select>
+              </FilterChip>
+              <FilterChip label="Actor" value={actorId} shown={members.find((member) => member.userId === actorId)?.name} onClear={() => setActorId("")}>
+                <select aria-label="Actor" className={chipControl} value={actorId} onChange={(e) => setActorId(e.target.value)}>
+                  <option value="">Anyone</option>{members.map((member) => <option key={member.userId} value={member.userId}>{member.name} ({member.email})</option>)}
+                </select>
+              </FilterChip>
+              <FilterChip label="Severity" value={severity} onClear={() => setSeverity("")}>
+                <select aria-label="Severity" className={chipControl} value={severity} onChange={(e) => setSeverity(e.target.value as Severity | "")}>
+                  <option value="">Any severity</option><option value="info">Info</option><option value="warning">Warning</option><option value="critical">Critical</option>
+                </select>
+              </FilterChip>
+              <FilterChip label="From" value={from} onClear={() => setFrom("")}><DateInput label="From" value={from} onChange={setFrom} /></FilterChip>
+              <FilterChip label="To" value={to} onClear={() => setTo("")}><DateInput label="To" value={to} onChange={setTo} /></FilterChip>
+            </Filters>
+            {mayExport && <ExportButton filters={filters} format="csv" disabled={backwards} />}
+          </div>
         </div>
         {backwards && <ErrorNote>“From” must not be after “To”.</ErrorNote>}
 
         {error && !data ? <ErrorPanel error={error} onRetry={() => void refetch()} /> : (
           <div className="panel overflow-hidden">
             {!data ? <SkeletonRows rows={8} /> : shown.length > 0
-              ? <EventList events={shown} selected={inspected?.sequence ?? null} onOpen={setOpen} />
+              ? <EventList events={shown} selected={inspected?.sequence ?? null} onOpen={openRow} check={check?.result} />
               : !isFetchingNextPage && <Empty title="No events match" action={(filtered || category !== "all") && <Button onClick={() => { clear(); setCategory("all"); }}>Show all events</Button>}>
                   {hasNextPage ? "Older events may match. Load more to look further back." : "Try other filters or a longer date range."}</Empty>}
             {data && (hasNextPage || isFetchingNextPage) && (
@@ -114,6 +134,42 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
         )}
       </section>
       {inspected && <EventInspector event={inspected} company={company?.name ?? ""} onClose={close} />}
+    </div>
+  );
+}
+
+/** The line under the title. It counts only what a check has really covered, and says where the errors were counted. */
+function summary(result: Verification | undefined, alerts: number, loaded: number, more: boolean): string {
+  const checked = !result ? "Not verified yet" : result.valid ? `${result.verifiedCount.toLocaleString("en")} verified events` : result.brokenAtSequence ? `Chain broken at #${result.brokenAtSequence}` : "Chain not proven";
+  return `${checked} · ${count(alerts, "error")} detected${more ? ` in the newest ${loaded}` : ""}`;
+}
+
+/** The filters that are not needed every day. */
+function Filters({ active, onClear, more, children }: { active: number; onClear: () => void; more: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // The password question of an export opens on top and belongs to this panel.
+    const outside = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node) && !(event.target as Element).closest?.("dialog")) setOpen(false); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return (
+    <div ref={box} onKeyDown={(event) => { if (open && event.key === "Escape") { event.stopPropagation(); setOpen(false); button.current?.focus(); } }}>
+      <Button ref={button} aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
+        <SlidersHorizontal className="size-4" aria-hidden />More filters{active > 0 && ` (${active})`}<ChevronDown className={`size-4 transition-transform duration-150 ${open ? "rotate-180" : ""}`} aria-hidden />
+      </Button>
+      {open && (
+        <div id="more-filters" role="group" aria-label="Filters" className="dialog-in absolute inset-x-0 top-full z-30 mt-2 space-y-4 rounded-card border border-line bg-panel p-5 shadow-float sm:left-auto sm:w-[440px]">
+          <div className="flex flex-wrap gap-2.5">{children}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+            {more || <span />}
+            <Button look="ghost" onClick={onClear} disabled={active === 0}>Clear filters</Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -137,40 +193,77 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
   const newest = latest.slice(0, room - opening.length).toReversed();
   // A break is usually older than the newest events, so the chain moves to where it is.
   const brokenAt = check && !check.result.valid ? check.result.brokenAtSequence : null;
-  const hidden = brokenAt !== null && newest.length > 0 && brokenAt < newest[0]!.sequence;
-  const around = useEventsAround(hidden ? brokenAt : null).data?.toReversed() ?? [];
-  const shown = hidden && around.length > 0 ? windowAround(around, brokenAt, room - opening.length) : newest;
+  // It also moves to an event that was opened from the list.
+  const older = (sequence: number | null) => sequence !== null && newest.length > 0 && sequence < newest[0]!.sequence;
+  const centre = older(selected) && selected !== genesis?.sequence ? selected : older(brokenAt) ? brokenAt : null;
+  const around = useEventsAround(centre).data?.toReversed() ?? [];
+  const shown = centre !== null && around.length > 0 ? windowAround(around, centre, room - opening.length) : newest;
   const drawn = shown[0]?.sequence === 1 ? shown : [...opening, ...shown];
-  const blocks = drawn.map((event, i) => ({ event, state: blockState(event, check?.result), gap: i === 0 ? 0 : event.sequence - drawn[i - 1]!.sequence - 1 }));
+  const blocks: ChainBlock[] = drawn.map((event, i) => ({ event, state: blockState(event, check?.result), gap: i === 0 ? 0 : event.sequence - drawn[i - 1]!.sequence - 1 }));
   // A deleted event has no block of its own. The one after the gap shows the break.
   const afterGap = brokenAt !== null && !blocks.some((block) => block.state === "broken") ? blocks.find(({ event }) => event.sequence > brokenAt) : undefined;
-  if (afterGap && hidden === (shown !== newest)) afterGap.state = "broken";
+  if (afterGap && (centre === null || centre === brokenAt) && older(brokenAt) === (shown !== newest)) afterGap.state = "broken";
+
+  // The simulation colours the drawing only. The result of the last real check stays as it is.
+  const { flat } = useFlat();
+  const [forged, setForged] = useState<{ at: number; ms: number; run: string; shown: boolean } | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  const simulating = forged !== null && blocks.some(({ event }) => event.sequence === forged.at);
+  if (simulating) for (const block of blocks) block.state = block.event.sequence < forged.at ? "verified" : block.event.sequence === forged.at ? "broken" : "suspect";
+  useEffect(() => {
+    if (!forged || forged.shown) return;
+    const wave = flat ? 0 : (blocks.findIndex(({ event }) => event.sequence === forged.at) + 1) * SWEEP_STEP * 1000 + 150;
+    const timer = setTimeout(() => setForged({ ...forged, shown: true }), wave);
+    return () => clearTimeout(timer);
+  }, [forged, flat]); // eslint-disable-line -- the drawing does not change while the wave runs
+  async function forge() {
+    setFailed(null);
+    const events = blocks.map(({ event }) => event);
+    const target = events.find((event) => event.sequence === selected) ?? events[Math.floor(events.length * 0.55)]!;
+    try {
+      const { caughtAt, ms } = await simulateTamper(events, target.sequence);
+      setForged({ at: caughtAt, ms, run: `simulation-${Date.now()}`, shown: false });
+    } catch (error) { setFailed(error); }
+  }
   const Drawing = wide ? Chain : FlatChain;
   if (loadError && !events) return <ErrorPanel error={loadError} onRetry={() => void refetch()} />;
   return (
     <section aria-label="Hash chain" className="panel overflow-hidden">
-      <div data-theme="dark" className="vault h-[132px] overflow-hidden rounded-t-[17px] md:h-[260px] 2xl:h-[300px]">
-        {events ? <Drawing {...{ blocks, selected, onSelect }} checking={pending} run={id} /> : <div className="skeleton absolute inset-4" />}
+      <div className="studio relative h-[176px] overflow-hidden rounded-t-[17px] md:h-[300px] 2xl:h-[360px]">
+        {events ? <Drawing {...{ blocks, selected, onSelect }} checking={pending} run={simulating ? forged.run : id} /> : <div className="skeleton absolute inset-4" />}
       </div>
       <p className="text-caption border-t border-line px-6 py-3 text-muted" aria-live="off">
-        {blocks.length > 0 ? caption(shown, shown !== newest, check?.result.valid ? check.result.verifiedCount : null) : "…"}
+        {blocks.length > 0 ? simulating ? "Simulation on a copy in this browser. The log on the server was not touched." : caption(shown, shown !== newest, centre === brokenAt, check?.result.valid ? check.result.verifiedCount : null) : "…"}
       </p>
       <div className="flex flex-col gap-5 border-t border-line p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-start gap-4" aria-live="polite">
-          {pending ? <Orb size={40} /> : result && result.tone !== "gold" && <LottieIndicator state={result.tone === "threat" ? "locked" : "verified"} size={26} />}
+          {pending ? <Orb size={40} /> : simulating ? forged.shown && <LottieIndicator state="locked" size={26} /> : result && result.tone !== "gold" && <LottieIndicator state={result.tone === "threat" ? "locked" : "verified"} size={26} />}
           <div className="min-w-0">
-            <h2 className={`text-section ${result?.tone === "threat" && !pending ? "text-threat" : ""}`}>{pending ? "Checking every event" : result?.title ?? "Not checked yet"}</h2>
-            <p className="max-w-[80ch] text-cell text-muted">{pending ? "The server recomputes each hash and compares the log with its anchor." : result?.detail ?? "Run a check to recompute every hash from the first event."}</p>
-            {check && !pending && !check.result.valid && check.result.expectedHash && (
-              <p className="data mt-1 text-muted [overflow-wrap:anywhere]">Expected {shortHash(check.result.expectedHash)}, found {check.result.actualHash ? shortHash(check.result.actualHash) : "nothing"}</p>
+            {simulating && !pending ? (
+              <>
+                <h2 className={`text-section ${forged.shown ? "text-threat" : ""}`}>{forged.shown ? <>Tamper detected: Hash mismatch caught at #{forged.at} in {briefly(forged.ms)}</> : "Simulating a forged event"}</h2>
+                <p className="max-w-[80ch] text-cell text-muted">This is a simulation. One copied event was altered, and SHA-256 was run over the copies until a hash no longer matched. {result ? `The real chain: ${result.title.toLowerCase()}.` : "The real chain has not been checked yet."}</p>
+              </>
+            ) : (
+              <>
+                <h2 className={`text-section ${result?.tone === "threat" && !pending ? "text-threat" : ""}`}>{pending ? "Checking every event" : result?.title ?? "Not checked yet"}</h2>
+                <p className="max-w-[80ch] text-cell text-muted">{pending ? "The server recomputes each hash and compares the log with its anchor." : result?.detail ?? "Run a check to recompute every hash from the first event."}</p>
+                {check && !pending && !check.result.valid && check.result.expectedHash && (
+                  <p className="data mt-1 text-muted [overflow-wrap:anywhere]">Expected {shortHash(check.result.expectedHash)}, found {check.result.actualHash ? shortHash(check.result.actualHash) : "nothing"}</p>
+                )}
+              </>
             )}
-            <ErrorNote error={error} className="mt-1" />
+            <ErrorNote error={error ?? failed} className="mt-1" />
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <span className="data text-muted">{ms !== null ? <Rolling key={id} value={ms} unit=" ms" /> : check ? formatAgo(check.checkedAt) : ""}</span>
+          <span className="data text-muted">{simulating ? "" : ms !== null ? <Rolling key={id} value={ms} unit=" ms" /> : check ? formatAgo(check.checkedAt) : ""}</span>
           <AnchorButton />
-          <Button look="primary" onClick={run} busy={pending}>Verify Live Chain</Button>
+          {simulating
+            ? <Button onClick={() => setForged(null)}><RotateCcw className="size-4" aria-hidden />Restore Intact Chain</Button>
+            // A real break is never painted over by a pretend one.
+            : <Button onClick={() => void forge()} disabled={pending || brokenAt !== null || blocks.length < 2}><FlaskConical className="size-4" aria-hidden />Simulate Tamper</Button>}
+          <Button look="primary" onClick={() => { setForged(null); run(); }} busy={pending}>Verify Chain</Button>
         </div>
       </div>
     </section>
@@ -184,12 +277,12 @@ function windowAround(events: AuditEvent[], sequence: number, room: number) {
   return events.slice(start, start + room);
 }
 
-function caption(shown: AuditEvent[], moved: boolean, checked: number | null): ReactNode {
+function caption(shown: AuditEvent[], moved: boolean, broke: boolean, checked: number | null): ReactNode {
   const last = shown.at(-1)!.sequence;
-  if (moved) return `Events ${shown[0]!.sequence} to ${last}, where the chain broke. Select one to inspect it.`;
+  if (moved) return `Events ${shown[0]!.sequence} to ${last}${broke ? ", where the chain broke" : ""}. Select one to inspect it.`;
   // A check is written to the log after it has finished, so it cannot have covered itself.
   if (checked !== null && last > checked) return `Events up to ${checked.toLocaleString("en")} were checked. The gold ones came after, starting with the record of the check.`;
-  return `Newest event: ${last.toLocaleString("en")}. Select a block to inspect it.`;
+  return `Newest event: ${last.toLocaleString("en")}. Select a core to inspect it.`;
 }
 
 function AnchorButton() {
@@ -202,10 +295,10 @@ function AnchorButton() {
   );
 }
 
-function ExportButton({ filters, disabled }: { filters: AuditFilters; disabled: boolean }) {
+function ExportButton({ filters, format, disabled = false }: { filters: AuditFilters; format: "json" | "csv"; disabled?: boolean }) {
   const { api, path } = useCompany();
   const [state, setState] = useState<{ busy: boolean; error: unknown; done: string }>({ busy: false, error: null, done: "" });
-  async function save(format: "json" | "csv") {
+  async function save() {
     setState({ busy: true, error: null, done: "" });
     try {
       const body = { ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), format };
@@ -222,10 +315,7 @@ function ExportButton({ filters, disabled }: { filters: AuditFilters; disabled: 
   }
   return (
     <div className="flex flex-col gap-1 sm:items-end">
-      {state.busy || disabled ? <Button busy={state.busy} disabled>Export</Button> : (
-        <Menu label="Export" triggerClass={buttonStyle()} trigger={<><Download className="size-4" aria-hidden />Export</>}
-          items={[{ label: "JSON, with the chosen filters", onSelect: () => void save("json") }, { label: "CSV, with the chosen filters", onSelect: () => void save("csv") }]} />
-      )}
+      <Button look={format === "csv" ? "primary" : "secondary"} busy={state.busy} disabled={disabled} onClick={() => void save()}><Download className="size-4" aria-hidden />Export {format.toUpperCase()}</Button>
       <ErrorNote error={state.error} />
       {state.done && <p role="status" className="text-caption text-muted">{state.done}</p>}
     </div>

@@ -12,6 +12,22 @@ export const anyPassword = z.string().min(1).max(128);
 export const token = z.string().min(1).max(128);
 export const shortText = z.string().trim().min(1).max(100).regex(/^\P{Cc}*$/u, "Control characters are not allowed");
 
+/** The whole data: URL, so the picture itself may have about 48 KB. */
+export const MAX_AVATAR_CHARS = 64 * 1024;
+const startsLike: Record<string, (bytes: Buffer) => boolean> = {
+  webp: (bytes) => bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP",
+  jpeg: (bytes) => bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
+  png: (bytes) => bytes.subarray(0, 8).equals(Buffer.from("\x89PNG\r\n\x1a\n", "latin1")),
+};
+/**
+ * Pixels only. SVG is left out because it can carry scripts, and the first bytes must match the
+ * declared type, so nothing else can be stored and served to colleagues under an image's name.
+ */
+export const avatar = z.string().max(MAX_AVATAR_CHARS, "The picture is too large. Use one below 48 KB").refine((url) => {
+  const [, type, data] = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url) ?? [];
+  return type !== undefined && data!.length % 4 === 0 && startsLike[type]!(Buffer.from(data!, "base64"));
+}, "Use a WebP, JPEG or PNG picture");
+
 function validated<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const result = schema.safeParse(input);
   if (result.success) return result.data;

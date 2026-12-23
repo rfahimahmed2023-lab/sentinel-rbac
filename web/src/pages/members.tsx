@@ -6,12 +6,13 @@ import { RoleBadge } from "../brand/role-badge";
 import { count, formatDay } from "../lib/format";
 import { useDebounced, usePageTitle, useWide } from "../lib/hooks";
 import { grantableRoles, mainRole, outranks, powerOf } from "../lib/permissions";
-import { Badge, chipControl, Dot, FilterChip, PageHeader, SummaryCards } from "../ui/bits";
+import { Accent, Badge, chipControl, Dot, FilterChip, PageHeader, SummaryCards } from "../ui/bits";
 import { Button } from "../ui/button";
 import { AlertDialog, Modal, ModalActions, ModalBody } from "../ui/dialog";
 import { Field, Select } from "../ui/field";
 import { Menu, type MenuItem } from "../ui/menu";
 import { Empty, ErrorNote, ErrorPanel, NoAccess, SkeletonRows } from "../ui/states";
+import { UserAvatar } from "../ui/user-avatar";
 
 type RoleFilter = "all" | "owner" | "admin" | "auditor" | "member";
 type Task = { kind: "role" | "suspend" | "reactivate" | "remove" | "owner"; member: Member };
@@ -29,7 +30,7 @@ export function MembersPage() {
   const { data, error, refetch } = useMembers(search);
   const actionsFor = useMemberActions(setTask);
 
-  if (permissions && !permissions.has("members.read")) return <><PageHeader title="Team & Members" /><div className="mt-6"><NoAccess what="the member list" /></div></>;
+  if (permissions && !permissions.has("members.read")) return <><PageHeader title={<>Team &amp; <Accent>Members.</Accent></>} /><div className="mt-6"><NoAccess what="the member list" /></div></>;
   const shown = data?.members.filter((member) => (filter === "all" || member.roles.some((role) => role.name.toLowerCase() === filter)) && (!status || member.status === status));
   const total = (role: RoleFilter) => {
     if (!everyone) return "…";
@@ -40,7 +41,7 @@ export function MembersPage() {
 
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title="Team & Members" actions={permissions?.has("members.invite") && <Button look="primary" onClick={() => setInviting(true)}><Plus className="size-4" aria-hidden />Invite person</Button>}>
+      <PageHeader title={<>Team &amp; <Accent>Members.</Accent></>} actions={permissions?.has("members.invite") && <Button look="primary" onClick={() => setInviting(true)}><Plus className="size-4" aria-hidden />Invite person</Button>}>
         People join by invitation only. Suspending or removing someone signs them out of this company at once.
       </PageHeader>
       <SummaryCards label="Role" active={filter} onSelect={setFilter} cards={[
@@ -103,9 +104,10 @@ function MemberList({ members, actionsFor }: { members: Member[]; actionsFor: (m
     return (
       <ul aria-label="Members" className="divide-y divide-line">
         {members.map((member) => (
-          <li key={member.id} className="flex items-start gap-2 py-4 pr-2 pl-5">
+          <li key={member.id} className="flex items-start gap-3 py-4 pr-2 pl-5">
+            <UserAvatar name={member.name} url={member.avatarUrl} size={40} />
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-center gap-2"><span className="truncate font-medium">{member.name}</span>{you(member)}</div>
+              <div className="flex items-center gap-2"><span className="truncate font-semibold">{member.name}</span>{you(member)}</div>
               <div className="truncate text-cell text-muted">{member.email}</div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-cell"><Roles member={member} /><Status status={member.status} /></div>
               <div className="text-caption text-faint">Joined {formatDay(member.joinedAt)}</div>
@@ -118,11 +120,11 @@ function MemberList({ members, actionsFor }: { members: Member[]; actionsFor: (m
   }
   return (
     <table className="w-full table-fixed text-left text-cell">
-      <thead className="border-b border-line text-caption text-muted"><tr className="[&>th]:px-6 [&>th]:py-3.5 [&>th]:font-medium"><th>Person</th><th className="w-[18%]">Role</th><th className="w-[16%]">Status</th><th className="hidden w-[16%] lg:table-cell">Joined</th><th className="w-[76px]"><span className="sr-only">Actions</span></th></tr></thead>
+      <thead className="border-b border-line text-caption text-muted"><tr className="[&>th]:px-6 [&>th]:py-3.5 [&>th]:font-semibold"><th>Person</th><th className="w-[18%]">Role</th><th className="w-[16%]">Status</th><th className="hidden w-[16%] lg:table-cell">Joined</th><th className="w-[76px]"><span className="sr-only">Actions</span></th></tr></thead>
       <tbody className="divide-y divide-line">
         {members.map((member) => (
-          <tr key={member.id} className="h-14 hover:bg-hover [&>td]:px-6 [&>td]:py-1">
-            <td><div className="flex items-center gap-2"><span className="truncate font-medium">{member.name}</span>{you(member)}</div><div className="truncate text-caption text-muted">{member.email}</div></td>
+          <tr key={member.id} className="h-[64px] hover:bg-hover [&>td]:px-6 [&>td]:py-1">
+            <td><div className="flex items-center gap-3.5"><UserAvatar name={member.name} url={member.avatarUrl} /><div className="min-w-0"><div className="flex items-center gap-2"><span className="truncate font-semibold">{member.name}</span>{you(member)}</div><div className="truncate text-caption text-muted">{member.email}</div></div></div></td>
             <td><Roles member={member} /></td><td><Status status={member.status} /></td>
             <td className="hidden text-muted lg:table-cell">{formatDay(member.joinedAt)}</td><td className="px-4!">{menu(member)}</td>
           </tr>

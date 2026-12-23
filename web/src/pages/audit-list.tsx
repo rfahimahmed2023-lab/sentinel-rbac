@@ -1,13 +1,16 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useMembers } from "../api/context";
-import type { AuditEvent } from "../api/types";
-import { actionLabel, count, formatAgo, formatStamp, formatTime, shortHash, shortId, visible } from "../lib/format";
+import type { AuditEvent, Verification } from "../api/types";
+import { actionLabel, count, formatAgo, formatStamp, formatTime, shortId, visible } from "../lib/format";
 import { useWide } from "../lib/hooks";
+import { blockState } from "../shell/verify";
+import type { BlockState } from "../three/chain";
 import { Badge, CopyText, Dot, SEVERITY_TONE, type Tone } from "../ui/bits";
 import { Modal, ModalBody } from "../ui/dialog";
 import { JsonView } from "../ui/json-view";
+import { UserAvatar } from "../ui/user-avatar";
 
 /** Names for the ids in the log. People who left are shown by id, because the log outlives them. */
 export function usePeople() {
@@ -19,6 +22,21 @@ export function usePeople() {
   };
 }
 
+/** The picture beside the name. The server and visitors have none. */
+function usePictures() {
+  const members = useMembers().data?.members;
+  return (event: Pick<AuditEvent, "actorId">) => members?.find((member) => member.userId === event.actorId)?.avatarUrl;
+}
+
+const PROOF: Record<BlockState, { tone: Tone; label: ReactNode }> = {
+  verified: { tone: "verified", label: <>Verified<Check className="size-3.5" aria-hidden /></> },
+  plain: { tone: "neutral", label: "Not checked" }, broken: { tone: "threat", label: "Broken" }, suspect: { tone: "neutral", label: "In doubt" },
+};
+/** Says "Verified" only for events that the last check has really covered. */
+export const Proof = ({ state }: { state: BlockState }) => (
+  <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-caption font-semibold ${{ verified: "bg-verified/10 text-verified", threat: "bg-threat/10 text-threat", neutral: "bg-active text-muted", gold: "" }[PROOF[state].tone]}`}>{PROOF[state].label}</span>
+);
+
 const OUTCOME_TONE: Record<AuditEvent["outcome"], Tone> = { success: "verified", denied: "threat", failure: "threat" };
 const Outcome = ({ event }: { event: AuditEvent }) => (
   <span className="inline-flex items-center gap-1.5 align-middle capitalize"><Dot tone={OUTCOME_TONE[event.outcome]} />{event.outcome}</span>
@@ -27,12 +45,13 @@ const Outcome = ({ event }: { event: AuditEvent }) => (
 /** One event in a line, for short lists and phones. */
 export function EventLine({ event, to, onOpen }: { event: AuditEvent; to?: string; onOpen?: () => void }) {
   const person = usePeople()(event);
+  const picture = usePictures()(event);
   const className = "flex w-full items-start gap-4 px-6 py-4 text-left transition-colors duration-150 hover:bg-hover";
   const content = (
     <>
-      <span className="mt-1"><Dot tone={SEVERITY_TONE[event.severity]} /></span>
+      <UserAvatar name={person} url={picture} />
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{actionLabel(event.action)}</span><span className="shrink-0 text-caption text-muted" title={formatTime(event.createdAt)}>{formatAgo(event.createdAt)}</span></span>
+        <span className="flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-semibold">{event.severity !== "info" && <><Dot tone={SEVERITY_TONE[event.severity]} /><span className="sr-only">Severity {event.severity}: </span></>}<span className="truncate">{actionLabel(event.action)}</span></span><span className="shrink-0 text-caption text-muted" title={formatTime(event.createdAt)}>{formatAgo(event.createdAt)}</span></span>
         <span className="flex flex-wrap items-center gap-x-3 text-cell text-muted"><span className="truncate">{person}</span><Outcome event={event} /><span className="data">#{event.sequence}</span></span>
       </span>
     </>
@@ -40,31 +59,33 @@ export function EventLine({ event, to, onOpen }: { event: AuditEvent; to?: strin
   return to ? <Link to={to} className={className}>{content}</Link> : <button type="button" className={className} onClick={onOpen}>{content}</button>;
 }
 
-export function EventList({ events, selected, onOpen }: { events: AuditEvent[]; selected: number | null; onOpen: (event: AuditEvent) => void }) {
+export function EventList({ events, selected, onOpen, check }: { events: AuditEvent[]; selected: number | null; onOpen: (event: AuditEvent) => void; check: Verification | undefined }) {
   const wide = useWide();
   const person = usePeople();
+  const picture = usePictures();
   if (!wide) return <ul className="divide-y divide-line" aria-label="Events">{events.map((event) => <li key={event.id}><EventLine event={event} onOpen={() => onOpen(event)} /></li>)}</ul>;
   return (
     <table className="w-full table-fixed text-left text-cell">
       <thead className="border-b border-line text-caption text-muted">
-        <tr className="[&>th]:px-3 [&>th]:py-3.5 [&>th]:font-medium [&>th:first-child]:pl-6 [&>th:last-child]:pr-6">
-          <th className="w-[212px]">Time</th><th>Action</th><th className="w-[23%]">Actor</th><th className="w-[116px]">Outcome</th><th className="hidden w-[176px] lg:table-cell">Short hash</th>
+        <tr className="[&>th]:px-3 [&>th]:py-3.5 [&>th]:font-semibold [&>th:first-child]:pl-6 [&>th:last-child]:pr-6">
+          <th>Event</th><th className="w-[26%]">Actor</th><th className="w-[190px]">Timestamp</th><th className="w-[136px] lg:w-[232px]">Status</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-line">
         {events.map((event) => (
           <tr key={event.id} onClick={() => onOpen(event)} aria-selected={selected === event.sequence}
-            className={`h-14 cursor-pointer transition-colors duration-150 hover:bg-hover [&>td]:px-3 [&>td:first-child]:pl-6 [&>td:last-child]:pr-6 ${selected === event.sequence ? "bg-active" : ""}`}>
-            <td className="data text-muted">{formatStamp(event.createdAt)}</td>
+            className={`h-[60px] cursor-pointer transition-colors duration-150 hover:bg-hover [&>td]:px-3 [&>td:first-child]:pl-6 [&>td:last-child]:pr-6 ${selected === event.sequence ? "bg-active" : ""}`}>
             <td>
               <span className="flex items-center gap-2.5">
-                <button type="button" className="min-h-11 min-w-0 truncate text-left font-medium" onClick={(e) => { e.stopPropagation(); onOpen(event); }}>{actionLabel(event.action)}</button>
-                {event.severity !== "info" && <span title={`Severity: ${event.severity}`}><Dot tone={SEVERITY_TONE[event.severity]} /><span className="sr-only">Severity {event.severity}</span></span>}
+                <button type="button" className="min-h-11 min-w-0 truncate text-left font-semibold" onClick={(e) => { e.stopPropagation(); onOpen(event); }}>{actionLabel(event.action)}</button>
+                {event.outcome !== "success"
+                  ? <Badge tone={OUTCOME_TONE[event.outcome]}><span className="capitalize">{event.outcome}</span></Badge>
+                  : event.severity !== "info" && <span title={`Severity: ${event.severity}`}><Dot tone={SEVERITY_TONE[event.severity]} /><span className="sr-only">Severity {event.severity}</span></span>}
               </span>
             </td>
-            <td className="truncate text-muted">{person(event)}</td>
-            <td className="text-muted"><Outcome event={event} /></td>
-            <td className="data hidden truncate text-faint lg:table-cell">{shortHash(event.hash)}</td>
+            <td><span className="flex items-center gap-3"><UserAvatar name={person(event)} url={picture(event)} size={32} /><span className="truncate font-semibold">{person(event)}</span></span></td>
+            <td className="data font-medium whitespace-nowrap text-muted">{formatStamp(event.createdAt)}</td>
+            <td><span className="flex items-center gap-3"><Proof state={blockState(event, check)} /><span className="data hidden truncate text-muted lg:inline">{event.hash.slice(0, 8)}</span></span></td>
           </tr>
         ))}
       </tbody>
@@ -76,7 +97,7 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[112px_1fr] items-baseline gap-4 py-2 text-cell"><dt className="text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd></div>
 );
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="space-y-3"><h3 className="text-[19px]">{title}</h3>{children}</section>
+  <section className="space-y-3"><h3 className="text-[20px]">{title}</h3>{children}</section>
 );
 const Id = ({ value, label }: { value: string | null; label: string }) => value
   ? <span className="flex items-center gap-1"><span className="data min-w-0 [overflow-wrap:anywhere]">{visible(value)}</span><CopyText text={value} label={label} /></span> : <span className="text-faint">None</span>;
@@ -90,7 +111,7 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
     { label: "Resource", main: event.targetType ? visible(event.targetType.replaceAll("_", " ")) : "None", more: event.targetId ? shortId(event.targetId) : "" },
   ];
   return (
-    <Modal title={`Event ${event.sequence}`} shape="drawer" onClose={onClose}>
+    <Modal title={`Event ${event.sequence}`} shape="proof" onClose={onClose}>
       <ModalBody className="space-y-9 pb-safe">
         <div className="flex flex-wrap gap-2">
           <Badge tone={SEVERITY_TONE[event.severity]}><span className="capitalize">{event.severity}</span></Badge>

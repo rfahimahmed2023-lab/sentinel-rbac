@@ -8,19 +8,22 @@
 @theme {
   --color-*: initial;
   --color-white: #fff;
-  --color-canvas: #f7f5f0;
+  --color-canvas: #f5f2eb;
+  --color-linen: #efebe2;
   --color-panel: #ffffff;
-  --color-hover: #f4f1ea;
-  --color-active: #ebe7de;
-  --color-line: #e4e0d8;
-  --color-line-strong: #cbc5b8;
-  --color-gold: #8a5a0b;
-  --color-gold-strong: #6f4705;
-  --color-verified: #047857;
-  --color-threat: #b91c1c;
-  --color-ink: #14121a;
-  --color-muted: #5c5866;
-  --color-faint: #66626f;
+  --color-hover: #f7f3ea;
+  --color-active: #ebe5d8;
+  --color-line: #e3dccd;
+  --color-line-strong: #c6bca6;
+  --color-gold: #85550a;
+  --color-gold-strong: #6b4304;
+  /* The metal itself, for borders and light. Too pale for text on white. */
+  --color-champagne: #c89b4b;
+  --color-verified: #04684c;
+  --color-threat: #b0181c;
+  --color-ink: #0e1018;
+  --color-muted: #3f4352;
+  --color-faint: #5b6070;
   --color-on-gold: #fffaf0;
 
   --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
@@ -32,18 +35,22 @@
   --text-*: initial;
   --text-caption: 14px;
   --text-caption--line-height: 20px;
+  --text-caption--font-weight: 500;
   --text-cell: 15px;
   --text-cell--line-height: 24px;
   --text-body: 16px;
   --text-body--line-height: 1.6;
   --text-section: clamp(22px, 1.25rem + 0.35vw, 26px);
   --text-section--line-height: 1.3;
+  --text-section--font-weight: 700;
   --text-section--letter-spacing: -0.01em;
-  --text-title: clamp(34px, 1.9rem + 0.7vw, 42px);
-  --text-title--line-height: 1.12;
+  --text-title: clamp(36px, 1.9rem + 1.1vw, 54px);
+  --text-title--line-height: 1.08;
+  --text-title--font-weight: 700;
   --text-title--letter-spacing: -0.025em;
-  --text-hero: clamp(44px, 5vw, 64px);
-  --text-hero--line-height: 1.02;
+  --text-hero: clamp(28px, 8.3vw, 60px);
+  --text-hero--line-height: 1.04;
+  --text-hero--font-weight: 700;
   --text-hero--letter-spacing: -0.03em;
 
   --radius-*: initial;
@@ -52,27 +59,31 @@
   --radius-dialog: 24px;
 
   --shadow-*: initial;
-  --shadow-float: 0 24px 60px rgb(20 18 26 / 0.18);
+  --shadow-float: 0 24px 60px rgb(20 18 36 / 0.18);
 }
 
-/* Colors of the wash behind the page. Registered, so that they can fade from one mood to another. */
-@property --wash-top { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --wash-side { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --wash-low { syntax: "<color>"; inherits: true; initial-value: transparent; }
+/* Four washes of light behind every page, one from each side. Registered, so that they can fade from one mood to another. */
+@property --wash-gold { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wash-sapphire { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wash-opal { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wash-rose { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --role { syntax: "<color>"; inherits: true; initial-value: #b4690e; }
 
 :root {
   color-scheme: light;
-  --wash-top: rgb(37 56 145 / 0.07);
-  --wash-side: transparent;
-  --wash-low: rgb(217 119 6 / 0.08);
+  --wash-gold: rgb(217 155 46 / 0.14);
+  --wash-sapphire: rgb(56 86 196 / 0.11);
+  --wash-opal: rgb(20 184 196 / 0.08);
+  --wash-rose: rgb(196 122 86 / 0.08);
   --dots: transparent;
   --grain: 0;
   --panel-fill: #ffffff;
   --panel-blur: none;
-  --panel-shadow: 0 1px 2px rgb(20 18 26 / 0.03), 0 10px 30px rgb(74 58 20 / 0.045);
+  --panel-shadow: 0 1px 2px rgb(20 18 36 / 0.04), 0 12px 32px rgb(20 18 36 / 0.06);
+  --sidebar: rgb(239 235 226 / 0.82);
   --rim: transparent;
-  --cta: linear-gradient(100deg, #17141f 38%, #4a3214 78%, #9a6410);
+  --studio: radial-gradient(60% 90% at 12% 0%, rgb(217 155 46 / 0.13), transparent 70%), radial-gradient(60% 90% at 90% 0%, rgb(56 86 196 / 0.11), transparent 70%), linear-gradient(#efece6, #f7f5f0);
+  --cta: linear-gradient(100deg, #10121e 34%, #4a3214 76%, #a06a14);
   --cta-ink: #fffaf0;
   --cta-edge: #2a2015;
 }
@@ -82,6 +93,7 @@
   color-scheme: dark;
   color: var(--color-ink);
   --color-canvas: #09080c;
+  --color-linen: #0e0d14;
   --color-panel: #14121b;
   --color-hover: #1c1925;
   --color-active: #272332;
@@ -89,41 +101,46 @@
   --color-line-strong: #433d50;
   --color-gold: #e5b45c;
   --color-gold-strong: #f3cb80;
+  --color-champagne: #e5b45c;
   --color-verified: #34d399;
   --color-threat: #fb7f7f;
   --color-ink: #faf8f5;
-  --color-muted: #a5a3b0;
-  --color-faint: #9390a0;
+  --color-muted: #bab8c5;
+  --color-faint: #a09dad;
   --color-on-gold: #17110a;
   --shadow-float: 0 24px 60px rgb(0 0 0 / 0.55);
-  --wash-top: rgb(37 56 145 / 0.22);
-  --wash-side: rgb(6 182 212 / 0.12);
-  --wash-low: rgb(217 119 6 / 0.18);
+  --wash-gold: rgb(217 155 46 / 0.13);
+  --wash-sapphire: rgb(56 86 196 / 0.24);
+  --wash-opal: rgb(20 184 196 / 0.1);
+  --wash-rose: rgb(196 122 86 / 0.14);
   --dots: rgb(254 243 199 / 0.035);
   --grain: 0.025;
   --panel-fill: rgb(16 14 21 / 0.72);
   --panel-blur: blur(20px) saturate(150%);
   --panel-shadow: none;
+  --sidebar: rgb(14 13 20 / 0.72);
+  --studio: radial-gradient(60% 90% at 90% 0%, rgb(56 86 196 / 0.2), transparent 70%), #10121e;
   --rim: linear-gradient(90deg, transparent, rgb(229 180 92 / 0.32), rgb(99 142 241 / 0.24), transparent);
   --cta: linear-gradient(180deg, #f3cb80, #dba043);
   --cta-ink: #17110a;
   --cta-edge: #f3cb80;
 }
 /* Tampering turns the gold light crimson. */
-html[data-mood="alert"] { --wash-low: rgb(153 27 27 / 0.24); }
-html[data-theme="light"][data-mood="alert"] { --wash-low: rgb(153 27 27 / 0.1); }
+html[data-mood="alert"] { --wash-gold: rgb(153 27 27 / 0.2); --wash-rose: rgb(153 27 27 / 0.24); }
+html[data-theme="light"][data-mood="alert"] { --wash-gold: rgb(176 24 28 / 0.1); --wash-rose: rgb(176 24 28 / 0.12); }
 
 @layer base {
-  html { background: var(--color-canvas); color: var(--color-ink); overflow-x: hidden; scrollbar-color: var(--color-line-strong) transparent; transition: --wash-top 700ms, --wash-side 700ms, --wash-low 700ms; }
+  html { background: var(--color-canvas); color: var(--color-ink); overflow-x: hidden; scrollbar-color: var(--color-line-strong) transparent; transition: --wash-gold 700ms, --wash-rose 700ms; }
   html:has(dialog[open]) { overflow-y: hidden; scrollbar-gutter: stable; }
   /* "clip", because "hidden" would make the body a scroll container and stop the header and sidebar from sticking. */
   body { @apply min-h-dvh overflow-x-clip font-sans text-body antialiased; }
   body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
   body::before {
     background:
-      radial-gradient(60vmax 46vmax at 100% 0%, var(--wash-top), transparent 70%),
-      radial-gradient(48vmax 42vmax at 0% 45%, var(--wash-side), transparent 70%),
-      radial-gradient(56vmax 44vmax at 100% 100%, var(--wash-low), transparent 70%),
+      radial-gradient(58vmax 46vmax at 0% 0%, var(--wash-gold), transparent 70%),
+      radial-gradient(62vmax 48vmax at 100% 0%, var(--wash-sapphire), transparent 70%),
+      radial-gradient(46vmax 42vmax at 0% 58%, var(--wash-opal), transparent 70%),
+      radial-gradient(58vmax 46vmax at 100% 100%, var(--wash-rose), transparent 70%),
       radial-gradient(circle at 1px 1px, var(--dots) 1px, transparent 1.5px) 0 0 / 32px 32px;
   }
   body::after { background: url("./grain.svg"); opacity: var(--grain); }
@@ -132,11 +149,11 @@ html[data-theme="light"][data-mood="alert"] { --wash-low: rgb(153 27 27 / 0.1); 
   button:not(:disabled), summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
   ::selection { background: color-mix(in srgb, var(--color-gold) 28%, transparent); }
-  h1, h2, h3 { @apply font-display font-semibold; }
+  h1, h2, h3 { @apply font-display font-bold; }
 }
 
 /* Mono text for hashes, ids, times and durations. */
-@utility data { @apply font-mono text-caption tabular-nums; }
+@utility data { @apply font-mono text-caption font-medium tabular-nums; }
 
 /* 44 px for fingers, 40 px where there is room and a mouse. */
 @utility control {
@@ -159,24 +176,28 @@ html[data-theme="light"][data-mood="alert"] { --wash-low: rgb(153 27 27 / 0.1); 
   &:has([aria-expanded="true"]) { z-index: 10; }
 }
 
-/* The deep indigo room that the gate and the ledger stand in. Use it with data-theme="dark". */
+/* The quiet indigo room that the gate stands in: fine lines and no lamps. Use it with data-theme="dark". */
 @utility vault {
   position: relative;
   isolation: isolate;
   background:
-    radial-gradient(70% 60% at 50% 108%, rgb(217 119 6 / 0.22), transparent 70%),
-    radial-gradient(80% 70% at 85% 0%, rgb(56 78 190 / 0.3), transparent 70%),
-    radial-gradient(60% 60% at 0% 60%, rgb(6 182 212 / 0.1), transparent 70%),
+    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px) 0 0 / 12.5% 100%,
+    linear-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1px) 0 0 / 100% 25%,
+    radial-gradient(90% 80% at 80% 0%, rgb(56 86 196 / 0.16), transparent 72%),
     #10121e;
 }
+
+/* The table the audit chain lies on. Light in the light theme. */
+@utility studio { background: var(--studio); }
 
 @utility cta {
   background: var(--cta);
   color: var(--cta-ink);
   border-color: var(--cta-edge);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 6px 18px rgb(138 90 11 / 0.18);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 8px 22px rgb(138 90 11 / 0.2);
   &:hover:not(:disabled) { filter: brightness(1.12); }
-  &:active:not(:disabled) { transform: translateY(1px); }
+  /* Pressed, it darkens and its shadow sinks. It must not move, or a click on its edge would miss. */
+  &:active:not(:disabled) { filter: brightness(0.94); box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35), 0 2px 6px rgb(138 90 11 / 0.2); }
 }
 
 /* Notches and home bars. */
@@ -208,7 +229,7 @@ html[data-theme="light"][data-mood="alert"] { --wash-low: rgb(153 27 27 / 0.1); 
 @keyframes fade-in { from { opacity: 0; } }
 
 dialog { color: inherit; }
-dialog::backdrop { background: rgb(9 8 12 / 0.6); animation: fade-in 160ms ease-out; }
+dialog::backdrop { background: var(--veil, rgb(14 16 30 / 0.55)); animation: fade-in 160ms ease-out; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .dialog-in { animation: dialog-in 160ms ease-out; }
 .drawer-in { animation: drawer-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -219,7 +240,7 @@ dialog::backdrop { background: rgb(9 8 12 / 0.6); animation: fade-in 160ms ease-
     border-color: transparent;
     background:
       linear-gradient(var(--spot-fill, var(--color-panel)) 0 0) padding-box,
-      radial-gradient(220px circle at var(--x, 50%) var(--y, 0), var(--color-gold), transparent) border-box,
+      radial-gradient(220px circle at var(--x, 50%) var(--y, 0), var(--color-champagne), transparent) border-box,
       linear-gradient(var(--color-line-strong) 0 0) border-box;
   }
   button.spot, a.spot { --spot-fill: var(--color-hover); }
@@ -291,22 +312,19 @@ dialog::backdrop { background: rgb(9 8 12 / 0.6); animation: fade-in 160ms ease-
 /* The flat ledger. */
 .packet { position: absolute; top: 0; left: 0; width: 10px; height: 2px; animation: packet 1.5s linear infinite; }
 .block-light { animation: fade-in 260ms ease-out both; }
-.block-break { transform-origin: 30px 32px; animation: flare 520ms ease-out both; }
+.block-out { opacity: 0; animation: fade-out 260ms ease-out both; }
+@keyframes fade-out { from { opacity: 1; } }
+.block-break { transform-origin: center; animation: flare 520ms ease-out both; }
 @keyframes packet { from { transform: translateX(-8px); } to { transform: translateX(80px); } }
 @keyframes flare { from { opacity: 0; transform: scale(1); } 35% { opacity: 1; transform: scale(1.28); } to { transform: scale(1); } }
 
-/* "calm" is 2D mode: the page holds still and only the drawings marked data-live move. "reduced" is the system's wish: nothing moves. */
-[data-motion="calm"] *:not([data-live], [data-live] *), [data-motion="calm"] *::backdrop, [data-motion="calm"] *:not([data-live], [data-live] *)::before, [data-motion="calm"] *:not([data-live], [data-live] *)::after,
+/* "reduced" is the system's wish: nothing moves. */
 [data-motion="reduced"] *, [data-motion="reduced"] *::backdrop, [data-motion="reduced"] *::before, [data-motion="reduced"] *::after { animation: none !important; transition: none !important; }
 
-/* A warm lamp above the stage: a bright strip on its top edge and a cone of light below it. */
-.spotlight { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.spotlight::before { content: ""; position: absolute; top: 0; left: 50%; width: 46%; height: 2px; translate: -50% 0; background: linear-gradient(90deg, transparent, #f8c46a 30%, #fff0cd 50%, #f8c46a 70%, transparent); box-shadow: 0 0 26px 5px rgb(245 158 11 / 0.5); }
-.spotlight::after { content: ""; position: absolute; inset: 0 0 12%; background: conic-gradient(from 148deg at 50% -14%, transparent, rgb(245 176 76 / 0.4) 32deg, transparent 64deg); mask: linear-gradient(#000, transparent); }
+/* The italic half of a headline. */
+.accent { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 1.16em; line-height: 0.9; letter-spacing: -0.015em; }
 
 /* The start page. */
-.serif-line { display: block; font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 1.22em; line-height: 0.92; letter-spacing: -0.015em; padding-left: 0.04em; }
-.pedestal { position: absolute; left: 4%; right: 4%; bottom: 1%; height: 30%; background: radial-gradient(50% 50% at 50% 50%, rgb(245 158 11 / 0.72), rgb(217 119 6 / 0.26) 50%, transparent); filter: blur(14px); }
 .role-stage {
   transition: --role 800ms ease;
   background: radial-gradient(70% 90% at 92% 100%, color-mix(in srgb, var(--role) 72%, transparent), transparent 72%), radial-gradient(60% 70% at 0% 0%, color-mix(in srgb, var(--role) 34%, transparent), transparent 70%), #10121e;

@@ -13,6 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
     "db:migrate": "tsx src/db/migrate.ts",
+    "demo:seed": "tsx --env-file=.env src/seed-demo.ts",
     "job": "tsx --env-file-if-exists=.env src/run-job.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

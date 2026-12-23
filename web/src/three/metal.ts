@@ -78,8 +78,26 @@ export function machined(color: string, { repeat = [1, 1], depth = 0.5, roughnes
   });
 }
 
+/** The three materials that the gate and the audit chain are made of. PNG files in src/brand/art replace the drawn scratches in both. */
+export const satinTitanium = (repeat: [number, number]) => machined("#a3a9b5", { repeat, depth: 0.32, roughness: 0.36 });
+export const champagneGold = (repeat: [number, number]) => machined("#dcb06a", { repeat, depth: 0.28, roughness: 0.27 });
+/** Clear, with a bright edge. It does not bend what lies behind it, which would cost a second picture of the whole scene. */
+export function opticalGlass() {
+  const glass = new MeshPhysicalMaterial({
+    color: "#dfeaff", metalness: 0, roughness: 0.05, transparent: true, opacity: 0.2, depthWrite: false,
+    clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 0.5, iridescenceIOR: 1.35, envMapIntensity: 1.7,
+  });
+  // Glass hides more towards its edge, where the eye looks along the surface.
+  glass.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+      "diffuseColor.a = min(1.0, diffuseColor.a * (0.7 + 4.2 * pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6)));\n#include <opaque_fragment>");
+  };
+  glass.customProgramCacheKey = () => "optical-glass";
+  return glass;
+}
+
 /** Turns a rectangle with cut corners around the z axis. The scratches run around the ring, as on a lathe. */
-export function turnedRing(inner: number, outer: number, depth: number, cut = 0.025) {
+export function turnedRing(inner: number, outer: number, depth: number, cut = 0.025, segments = 160) {
   const [near, far] = [depth / 2, -depth / 2];
   const corners = [[inner + cut, near], [outer - cut, near], [outer, near - cut], [outer, far + cut], [outer - cut, far], [inner + cut, far], [inner, far + cut], [inner, near - cut]] as const;
   const points: Vector2[] = [];
@@ -89,5 +107,5 @@ export function turnedRing(inner: number, outer: number, depth: number, cut = 0.
     for (const t of [0.04, 0.96]) points.push(new Vector2(x + (nextX - x) * t, y + (nextY - y) * t));
   });
   points.push(points[0]!.clone());
-  return new LatheGeometry(points.reverse(), 160).rotateX(Math.PI / 2);
+  return new LatheGeometry(points.reverse(), segments).rotateX(Math.PI / 2);
 }
