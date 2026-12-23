@@ -9,13 +9,13 @@
 @theme {
   --color-*: initial;
   --color-white: #fff;
-  --color-canvas: #ebe6dc;
-  --color-linen: #e2dce8;
-  --color-panel: #faf8f4;
-  --color-hover: #ece8f3;
-  --color-active: #e0daec;
-  --color-line: #d5cec0;
-  --color-line-strong: #b5ac9a;
+  --color-canvas: #dce0ec;
+  --color-linen: #d0d5e6;
+  --color-panel: #fbfaf8;
+  --color-hover: #e5e8f4;
+  --color-active: #d6dbed;
+  --color-line: #c4cadb;
+  --color-line-strong: #9ca5be;
   --color-gold: #85550a;
   --color-gold-strong: #6b4304;
   /* The metal itself, for borders and light. Too pale for text on white. */
@@ -76,54 +76,54 @@
 
 :root {
   color-scheme: light;
-  /* Rich Bifrost Prism daylight washes: champagne amber, royal sapphire, iridescent opal & dusk amethyst. */
-  --wash-gold: rgb(217 155 46 / 0.28);
-  --wash-sapphire: rgb(56 86 196 / 0.24);
-  --wash-opal: rgb(20 168 184 / 0.19);
-  --wash-rose: rgb(164 88 176 / 0.17);
-  --dots: rgb(36 42 78 / 0.055);
-  --grain: 0.015;
-  --panel-fill: linear-gradient(155deg, rgb(255 253 248 / 0.84) 0%, rgb(245 242 252 / 0.78) 100%);
-  --panel-blur: blur(18px) saturate(145%);
-  --panel-shadow: 0 1px 2px rgb(22 28 62 / 0.06), 0 16px 38px rgb(28 34 74 / 0.09), inset 0 1px 0 rgb(255 255 255 / 0.85);
-  --sidebar: linear-gradient(180deg, rgb(233 227 216 / 0.88) 0%, rgb(224 223 239 / 0.86) 100%);
-  --rim: linear-gradient(90deg, transparent, rgb(200 155 75 / 0.55), rgb(78 108 214 / 0.42), rgb(20 168 184 / 0.35), transparent);
-  --studio: radial-gradient(60% 90% at 12% 0%, rgb(217 155 46 / 0.24), transparent 70%), radial-gradient(60% 90% at 90% 0%, rgb(56 86 196 / 0.22), transparent 70%), radial-gradient(50% 80% at 50% 100%, rgb(20 168 184 / 0.16), transparent 72%), linear-gradient(#e7e3ee, #eee9df);
-  --cta: linear-gradient(100deg, #131830 28%, #4b3316 74%, #a86f16);
+  /* Dusk-Slate & Bifrost Prism daylight washes: royal sapphire, burnished amber, deep teal & twilight indigo. */
+  --wash-gold: rgb(198 134 32 / 0.26);
+  --wash-sapphire: rgb(38 64 172 / 0.28);
+  --wash-opal: rgb(14 148 168 / 0.2);
+  --wash-rose: rgb(138 68 168 / 0.19);
+  --dots: rgb(22 28 64 / 0.07);
+  --grain: 0.018;
+  --panel-fill: linear-gradient(155deg, rgb(255 254 252 / 0.9) 0%, rgb(244 246 253 / 0.84) 100%);
+  --panel-blur: blur(20px) saturate(155%);
+  --panel-shadow: 0 1px 2px rgb(16 22 52 / 0.08), 0 18px 42px rgb(20 26 64 / 0.13), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --sidebar: linear-gradient(180deg, #101426 0%, #161b32 56%, #111324 100%);
+  --rim: linear-gradient(90deg, transparent, rgb(200 155 75 / 0.65), rgb(64 96 212 / 0.55), rgb(14 156 176 / 0.45), transparent);
+  --studio: radial-gradient(62% 92% at 14% 0%, rgb(200 144 38 / 0.24), transparent 68%), radial-gradient(64% 92% at 88% 0%, rgb(42 70 180 / 0.28), transparent 68%), radial-gradient(56% 80% at 50% 100%, rgb(16 148 172 / 0.18), transparent 72%), linear-gradient(160deg, #cfd6eb 0%, #dde0ea 52%, #e6dfd5 100%);
+  --cta: linear-gradient(100deg, #10152a 24%, #242b4d 58%, #9e6814 100%);
   --cta-ink: #fffaf0;
-  --cta-edge: #2a2015;
+  --cta-edge: #1c223e;
   /* Liquid Glass: frosted translucent surface with chromatic light along the top edge. */
-  --glass-fill: linear-gradient(180deg, rgb(255 253 249 / 0.74), rgb(242 240 250 / 0.58));
-  --glass-solid: rgb(252 250 246 / 0.92);
-  --glass-rim: rgb(255 255 255 / 0.62);
-  --glass-light: inset 0 1px 1px rgb(255 255 255 / 0.82), 0 8px 24px rgb(24 30 66 / 0.1);
-  --glass-edge: 0 0 0 1px rgb(34 40 78 / 0.09);
-  --track-fill: rgb(32 38 74 / 0.08);
-  --track-depth: inset 0 1px 3px rgb(24 30 66 / 0.12), 0 1px 0 rgb(255 255 255 / 0.75);
-  --thumb-fill: linear-gradient(180deg, #fffdf9, rgb(245 242 252 / 0.88));
-  --thumb-light: inset 0 1px 1px rgb(255 255 255 / 0.92), inset 0 -1px 1px rgb(200 155 75 / 0.22), 0 0 0 1px rgb(34 40 78 / 0.08), 0 4px 14px rgb(24 30 66 / 0.14);
-  /* Unified blended atmospheric surfaces — rich multi-tone prism blend with zero harsh cliffs. */
+  --glass-fill: linear-gradient(180deg, rgb(255 254 252 / 0.78), rgb(236 240 252 / 0.64));
+  --glass-solid: rgb(250 251 255 / 0.94);
+  --glass-rim: rgb(255 255 255 / 0.68);
+  --glass-light: inset 0 1px 1px rgb(255 255 255 / 0.85), 0 8px 24px rgb(16 22 52 / 0.12);
+  --glass-edge: 0 0 0 1px rgb(24 32 68 / 0.12);
+  --track-fill: rgb(20 26 58 / 0.1);
+  --track-depth: inset 0 1px 3px rgb(16 22 52 / 0.14), 0 1px 0 rgb(255 255 255 / 0.78);
+  --thumb-fill: linear-gradient(180deg, #ffffff, #eef1fa);
+  --thumb-light: inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(200 155 75 / 0.25), 0 0 0 1px rgb(24 32 68 / 0.12), 0 4px 14px rgb(16 22 52 / 0.16);
+  /* Unified blended atmospheric surfaces — rich midnight-slate, sapphire & champagne-gold depth. */
   --auth-canvas:
-    radial-gradient(62% 72% at 24% 48%, rgb(56 86 196 / 0.25), rgb(200 155 75 / 0.18) 46%, transparent 78%),
-    radial-gradient(52% 60% at 88% 12%, rgb(217 155 46 / 0.24), transparent 72%),
-    radial-gradient(48% 54% at 82% 92%, rgb(148 86 186 / 0.18), transparent 72%),
-    radial-gradient(42% 48% at 48% 8%, rgb(20 168 184 / 0.14), transparent 70%),
-    linear-gradient(128deg, #d9d8eb 0%, #e5dfd9 48%, #ede5d8 100%);
+    radial-gradient(64% 76% at 24% 48%, rgb(26 36 88 / 0.42), rgb(56 86 196 / 0.24) 44%, transparent 78%),
+    radial-gradient(52% 62% at 88% 12%, rgb(204 142 36 / 0.28), transparent 72%),
+    radial-gradient(48% 56% at 82% 92%, rgb(128 66 176 / 0.22), transparent 72%),
+    radial-gradient(44% 50% at 48% 8%, rgb(16 154 176 / 0.18), transparent 70%),
+    linear-gradient(128deg, #bec6e2 0%, #d4d6e4 46%, #e4dcd0 100%);
   --auth-canvas-mobile:
-    radial-gradient(96% 42% at 50% 14%, rgb(56 86 196 / 0.26), rgb(200 155 75 / 0.18) 48%, transparent 80%),
-    radial-gradient(75% 45% at 85% 75%, rgb(217 155 46 / 0.2), transparent 74%),
-    radial-gradient(70% 40% at 15% 88%, rgb(148 86 186 / 0.15), transparent 74%),
-    linear-gradient(180deg, #d8d7eb 0%, #e5dfd8 36%, #ede5d8 100%);
+    radial-gradient(96% 46% at 50% 14%, rgb(26 36 88 / 0.42), rgb(56 86 196 / 0.24) 48%, transparent 80%),
+    radial-gradient(75% 45% at 85% 75%, rgb(204 142 36 / 0.24), transparent 74%),
+    radial-gradient(70% 42% at 15% 88%, rgb(128 66 176 / 0.18), transparent 74%),
+    linear-gradient(180deg, #bec6e2 0%, #d4d6e4 38%, #e4dcd0 100%);
   --gate-aura:
-    radial-gradient(closest-side, rgb(32 42 88 / 0.34) 0%, rgb(56 86 196 / 0.22) 44%, rgb(200 155 75 / 0.15) 70%, transparent 100%);
+    radial-gradient(closest-side, rgb(18 24 54 / 0.52) 0%, rgb(44 68 168 / 0.3) 44%, rgb(200 155 75 / 0.18) 70%, transparent 100%);
   --hero-aura-desktop:
-    radial-gradient(46% 68% at 72% 50%, rgb(56 86 196 / 0.28), rgb(200 155 75 / 0.2) 46%, rgb(20 168 184 / 0.12) 66%, transparent 78%),
-    linear-gradient(90deg, transparent 38%, rgb(56 86 196 / 0.12) 74%, rgb(42 54 118 / 0.2) 100%);
+    radial-gradient(48% 70% at 72% 50%, rgb(24 34 84 / 0.46), rgb(56 86 196 / 0.28) 44%, rgb(200 155 75 / 0.2) 66%, transparent 80%),
+    linear-gradient(90deg, transparent 34%, rgb(24 34 84 / 0.18) 70%, rgb(18 24 58 / 0.34) 100%);
   --hero-aura-mobile:
-    radial-gradient(88% 72% at 50% 48%, rgb(56 86 196 / 0.28), rgb(200 155 75 / 0.2) 48%, rgb(20 168 184 / 0.12) 68%, transparent 80%);
+    radial-gradient(88% 76% at 50% 48%, rgb(24 34 84 / 0.46), rgb(56 86 196 / 0.28) 46%, rgb(200 155 75 / 0.2) 68%, transparent 82%);
   --panel-gate-aura:
-    radial-gradient(78% 78% at 50% 48%, rgb(56 86 196 / 0.26), rgb(200 155 75 / 0.18) 50%, rgb(20 168 184 / 0.12) 70%, transparent 86%),
-    linear-gradient(135deg, rgb(218 216 238 / 0.78), rgb(238 231 220 / 0.58));
+    radial-gradient(78% 78% at 50% 48%, rgb(24 34 84 / 0.44), rgb(56 86 196 / 0.26) 48%, rgb(200 155 75 / 0.18) 70%, transparent 88%),
+    linear-gradient(135deg, #c7cee6 0%, #d8d9e8 52%, #e4ddd3 100%);
 }
 
 /* Atmospheric Obsidian. On an element it makes a dark stage inside a light page. */

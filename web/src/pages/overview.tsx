@@ -118,7 +118,7 @@ function ActionCard({ icon: Icon, title, busy = false, active = false, to, onCli
   const look = "spot group flex min-h-[92px] w-full min-w-0 items-center gap-4 rounded-card border border-line bg-panel p-5 shadow-[var(--panel-shadow)] text-left transition-colors duration-150 hover:bg-hover active:bg-active disabled:cursor-progress";
   const inside = (
     <>
-      <span className={`flex size-11 shrink-0 items-center justify-center rounded-control border transition-colors duration-150 ${active ? "border-gold/40 text-gold" : "border-line text-muted group-hover:border-line-strong group-hover:text-ink"}`}>
+      <span className={`flex size-11 shrink-0 items-center justify-center rounded-control border transition-colors duration-150 ${active ? "border-champagne/60 bg-[#14192e] text-champagne shadow-[0_6px_16px_rgb(16_22_52/0.2)]" : "border-[#242b4d] bg-[#14192e] text-[#e5b45c] shadow-[0_4px_12px_rgb(16_22_52/0.16)] group-hover:border-champagne/70 group-hover:bg-[#1c2340]"}`}>
         {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Icon className="size-5" aria-hidden />}
       </span>
       <span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span><span className="block text-caption text-muted">{children}</span></span>

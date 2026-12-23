@@ -66,14 +66,14 @@ function Frame() {
   return (
     <div className={`flex min-h-dvh ${reveal ? "reveal" : ""}`}>
       <a href="#main" className="sr-only z-50 rounded-control bg-gold px-3 py-2 text-on-gold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-[var(--sidebar)] backdrop-blur-xl md:flex ${full ? "w-[272px]" : "w-[72px] items-center"}`}>
+      <aside data-theme="dark" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/10 bg-[var(--sidebar)] text-ink backdrop-blur-xl md:flex ${full ? "w-[272px]" : "w-[72px] items-center"}`}>
         <div className={`flex h-[72px] items-center ${full ? "px-6" : ""}`}><BrandLogo size={28} withName={full} /></div>
         <Navigation compact={!full} onSearch={() => setPalette(true)} />
         <Account compact={!full} onSignOut={signOut} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,var(--color-canvas)_82%,transparent)] pt-safe backdrop-blur-xl">
+        <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,var(--color-canvas)_84%,transparent)] pt-safe backdrop-blur-xl">
           <div className="flex h-16 items-center gap-2 px-safe md:h-[72px] lg:grid lg:grid-cols-[1fr_minmax(280px,440px)_1fr] lg:gap-4">
             <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
             {!full && <IconButton label="Open navigation" className="-ml-2 md:hidden" onClick={() => setDrawer(true)}><MenuIcon className="size-5" /></IconButton>}
