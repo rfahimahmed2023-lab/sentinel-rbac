@@ -13,6 +13,7 @@ import { Chain, FlatChain } from "../three/chain";
 import { chipControl, FilterChip, PageHeader, Rolling, SummaryCards } from "../ui/bits";
 import { Button, buttonStyle } from "../ui/button";
 import { Menu } from "../ui/menu";
+import { Orb } from "../ui/orb";
 import { Empty, ErrorNote, ErrorPanel, NoAccess, SkeletonRows } from "../ui/states";
 import { EventInspector, EventList } from "./audit-list";
 
@@ -68,17 +69,17 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
   function clear() { setAction(""); setActorId(""); setSeverity(""); setFrom(""); setTo(""); }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 md:space-y-10">
       <PageHeader title="Audit Logs & 3D Chain" actions={mayExport && <ExportButton filters={filters} disabled={backwards} />}>
         Every event carries the hash of the one before it, so a change anywhere breaks the chain.
       </PageHeader>
       <ChainPanel selected={inspected?.sequence ?? null} onSelect={setOpen} />
 
-      <section aria-label="Event stream" className="space-y-3">
+      <section aria-label="Event stream" className="space-y-5">
         <SummaryCards label="Kind of event" active={category} onSelect={setCategory}
           cards={CATEGORIES.map(({ id, label, test }) => ({ id, label, value: data ? loaded.filter(test).length : "…" }))} />
         <p className="text-caption text-muted">{data ? `The cards count the ${count(loaded.length, "event")} loaded so far, newest first.` : "Loading the newest events."}</p>
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+        <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="Filters">
           <FilterChip label="Action" value={action} shown={actionLabel(action)} onClear={() => setAction("")}>
             <select aria-label="Action" className={chipControl} value={action} onChange={(e) => setAction(e.target.value)}>
               <option value="">Any action</option>{ACTION_NAMES.map((name) => <option key={name} value={name}>{actionLabel(name)}</option>)}
@@ -148,17 +149,17 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
   if (loadError && !events) return <ErrorPanel error={loadError} onRetry={() => void refetch()} />;
   return (
     <section aria-label="Hash chain" className="panel overflow-hidden">
-      <div className="relative h-[112px] md:h-[240px] 2xl:h-[280px]">
+      <div data-theme="dark" className="vault h-[132px] overflow-hidden rounded-t-[17px] md:h-[260px] 2xl:h-[300px]">
         {events ? <Drawing {...{ blocks, selected, onSelect }} checking={pending} run={id} /> : <div className="skeleton absolute inset-4" />}
       </div>
-      <p className="data truncate border-t border-line px-4 py-2 text-muted" aria-live="off">
+      <p className="text-caption border-t border-line px-6 py-3 text-muted" aria-live="off">
         {blocks.length > 0 ? caption(shown, shown !== newest, check?.result.valid ? check.result.verifiedCount : null) : "…"}
       </p>
-      <div className="flex flex-col gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3" aria-live="polite">
-          {pending ? <LottieIndicator state="checking" /> : result && result.tone !== "gold" && <LottieIndicator state={result.tone === "threat" ? "locked" : "verified"} />}
+      <div className="flex flex-col gap-5 border-t border-line p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-start gap-4" aria-live="polite">
+          {pending ? <Orb size={40} /> : result && result.tone !== "gold" && <LottieIndicator state={result.tone === "threat" ? "locked" : "verified"} size={26} />}
           <div className="min-w-0">
-            <h2 className={`font-medium ${result?.tone === "threat" && !pending ? "text-threat" : ""}`}>{pending ? "Checking every event" : result?.title ?? "Not checked yet"}</h2>
+            <h2 className={`text-section ${result?.tone === "threat" && !pending ? "text-threat" : ""}`}>{pending ? "Checking every event" : result?.title ?? "Not checked yet"}</h2>
             <p className="max-w-[80ch] text-cell text-muted">{pending ? "The server recomputes each hash and compares the log with its anchor." : result?.detail ?? "Run a check to recompute every hash from the first event."}</p>
             {check && !pending && !check.result.valid && check.result.expectedHash && (
               <p className="data mt-1 text-muted [overflow-wrap:anywhere]">Expected {shortHash(check.result.expectedHash)}, found {check.result.actualHash ? shortHash(check.result.actualHash) : "nothing"}</p>

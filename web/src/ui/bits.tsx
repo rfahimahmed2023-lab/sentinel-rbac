@@ -6,12 +6,12 @@ import { useFlat } from "../lib/motion";
 
 export function PageHeader({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0 space-y-1">
+    <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0 space-y-2.5">
         <h1 className="text-title">{title}</h1>
-        {children && <p className="max-w-[72ch] text-muted">{children}</p>}
+        {children && <p className="max-w-[64ch] text-muted">{children}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap gap-3">{actions}</div>}
     </header>
   );
 }
@@ -21,12 +21,12 @@ const TONES = {
 };
 export type Tone = keyof typeof TONES;
 export const Badge = ({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) => (
-  <span className={`inline-flex items-center gap-1.5 rounded-control border px-1.5 align-middle py-0.5 text-caption whitespace-nowrap ${TONES[tone]}`}>{children}</span>
+  <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 align-middle py-0.5 text-caption whitespace-nowrap ${TONES[tone]}`}>{children}</span>
 );
 
 /** `live` adds a slow ping, for a status that is being watched right now. */
 export const Dot = ({ tone, live = false }: { tone: Tone; live?: boolean }) => (
-  <span aria-hidden className={`${live ? "ping" : ""} relative inline-block size-1.5 shrink-0 rounded-full ${{ neutral: "bg-faint", gold: "bg-gold", verified: "bg-verified", threat: "bg-threat" }[tone]}`} />
+  <span aria-hidden className={`${live ? "ping" : ""} relative inline-block size-2 shrink-0 rounded-full ${{ neutral: "bg-faint", gold: "bg-gold", verified: "bg-verified", threat: "bg-threat" }[tone]}`} />
 );
 
 export const SEVERITY_TONE: Record<Severity, Tone> = { info: "neutral", warning: "gold", critical: "threat" };
@@ -58,10 +58,10 @@ export function SummaryCards<Id extends string>({ label, cards, active, onSelect
   label: string; cards: { id: Id; label: string; value: ReactNode }[]; active: Id; onSelect: (id: Id) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2 md:auto-cols-fr md:grid-flow-col md:grid-cols-none">
+    <div role="group" aria-label={label} className="grid grid-cols-2 gap-3 md:auto-cols-fr md:gap-4 md:grid-flow-col md:grid-cols-none">
       {cards.map(({ id, label, value }) => (
         <button key={id} type="button" aria-pressed={active === id} onClick={() => onSelect(id)}
-          className={`spot min-h-[60px] rounded-card border px-3 py-2 text-left transition-colors duration-150 ${active === id ? "border-gold bg-panel" : "border-line bg-panel hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
+          className={`spot min-h-[84px] rounded-card border px-5 py-3.5 text-left transition-colors duration-150 ${active === id ? "border-gold bg-panel" : "border-line bg-panel hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
           <span className={`block text-cell ${active === id ? "text-gold" : "text-muted"}`}>{label}</span>
           <span className="block text-section font-semibold tabular-nums">{typeof value === "number" ? <Rolling value={value} /> : value}</span>
         </button>
@@ -76,9 +76,9 @@ export function FilterChip({ label, value, shown, onClear, children }: {
 }) {
   return (
     <div className={`control relative inline-flex max-w-full items-center rounded-control border text-cell focus-within:border-gold ${value ? "border-line-strong bg-hover" : "border-dashed border-line-strong text-muted hover:text-ink"}`}>
-      <span className="flex min-w-0 items-center gap-1.5 px-2.5">
+      <span className="flex min-w-0 items-center gap-1.5 px-3.5">
         <span className="shrink-0">{label}</span>
-        {value ? <span className="truncate border-l border-line-strong pl-1.5 text-gold">{shown ?? value}</span> : <ChevronDown className="size-3.5" aria-hidden />}
+        {value ? <span className="truncate border-l border-line-strong pl-1.5 text-gold">{shown ?? value}</span> : <ChevronDown className="size-4" aria-hidden />}
       </span>
       {children}
       {value && (
@@ -90,7 +90,7 @@ export function FilterChip({ label, value, shown, onClear, children }: {
     </div>
   );
 }
-export const chipControl = "absolute -inset-px h-[calc(100%+2px)] w-[calc(100%+2px)] cursor-pointer appearance-none text-[16px] opacity-0";
+export const chipControl = "absolute -inset-px h-[calc(100%+2px)] w-[calc(100%+2px)] cursor-pointer appearance-none text-body opacity-0";
 
 export function CopyText({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -111,7 +111,7 @@ export function Segments<Id extends string>({ label, value, options, onChange }:
     <div role="group" aria-label={label} className="inline-flex rounded-control border border-line bg-panel md:pointer-fine:p-0.5">
       {options.map((option) => (
         <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}
-          className={`relative isolate min-h-[44px] rounded-[5px] px-3 text-cell transition-colors duration-150 md:pointer-fine:min-h-[26px] md:pointer-fine:rounded-[4px] ${value === option.id ? "text-ink" : "text-muted hover:text-ink"}`}>
+          className={`relative isolate min-h-[44px] rounded-[8px] px-4 text-cell transition-colors duration-150 md:pointer-fine:min-h-[34px] ${value === option.id ? "text-ink" : "text-muted hover:text-ink"}`}>
           {value === option.id && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-[inherit] bg-active" />}
           {option.label}
         </button>

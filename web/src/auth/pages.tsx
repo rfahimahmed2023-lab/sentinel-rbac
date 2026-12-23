@@ -1,3 +1,4 @@
+import { Building2, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,7 +10,9 @@ import { Button } from "../ui/button";
 import { Field, NewPasswordField } from "../ui/field";
 import { ErrorNote } from "../ui/states";
 import { REVEAL } from "../shell/reveal";
-import { AuthCard, TextLink, useAuthSubmit } from "./auth-layout";
+import { AuthCard, AuthTabs, TextLink, useAuthSubmit } from "./auth-layout";
+
+const WIDE = "w-full min-h-[52px]! rounded-full! text-body!";
 
 const Lockout = ({ seconds }: { seconds: number }) => seconds > 0 && (
   <ErrorNote className="rounded-control border border-threat/40 p-3">
@@ -32,19 +35,18 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const { onSubmit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), { lockKey: email.trim().toLowerCase(), password, opens: true });
   return (
-    <AuthCard title="Sign in" intro={state?.note ?? "Use your work email and password."}
-      footer={<div className="flex flex-wrap items-center justify-between gap-x-4"><span>No account? <TextLink to="/register">Create one</TextLink></span></div>}>
+    <><AuthTabs /><AuthCard title="Sign in" intro={state?.note ?? "Use your work email and password."}>
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Email" type="email" name="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field label="Password" type="password" name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field label="Email" icon={Mail} type="email" name="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Password" icon={LockKeyhole} type="password" name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
         <Lockout seconds={lockedFor} />
         {!lockedFor && <ErrorNote error={error} />}
-        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>
+        <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>
           {lockedFor > 0 ? <>Locked for <span className="data">{formatClock(lockedFor)}</span></> : "Sign in"}
         </Button>
-        <TextLink to="/forgot-password">Forgot your password?</TextLink>
+        <div className="text-center text-cell"><TextLink to="/forgot-password">Forgot your password?</TextLink></div>
       </form>
-    </AuthCard>
+    </AuthCard></>
   );
 }
 
@@ -57,23 +59,22 @@ export function RegisterPage() {
   const api = useApi();
   const [form, setForm] = useState({ name: "", organizationName: "", email: "", password: "" });
   const [sent, setSent] = useState(false);
-  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => { await api.open("/v1/auth/register", form); setSent(true); }, { password: form.password, armed: sent });
+  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(() => api.open("/v1/auth/register", form), { password: form.password, opens: true, then: () => setSent(true), armed: sent });
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
   if (sent) return <CheckEmail email={form.email} what="a link to confirm it. The link works for 24 hours" />;
   const passwordError = leaked(code, error);
   return (
-    <AuthCard title="Create your company" intro="You become its first Owner. Everyone else joins by invitation."
-      footer={<>Already have an account? <TextLink to="/login">Sign in</TextLink></>}>
+    <><AuthTabs /><AuthCard title="Create your company" intro="You become its first Owner. Everyone else joins by invitation.">
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Your name" autoComplete="name" required maxLength={100} value={form.name} onChange={set("name")} />
-        <Field label="Company name" autoComplete="organization" required maxLength={100} value={form.organizationName} onChange={set("organizationName")} />
-        <Field label="Work email" type="email" autoComplete="username" inputMode="email" required maxLength={254} value={form.email} onChange={set("email")} />
-        <NewPasswordField value={form.password} onChange={(password) => setForm({ ...form, password })} error={passwordError} />
+        <Field label="Your name" icon={UserRound} autoComplete="name" required maxLength={100} value={form.name} onChange={set("name")} />
+        <Field label="Company name" icon={Building2} autoComplete="organization" required maxLength={100} value={form.organizationName} onChange={set("organizationName")} />
+        <Field label="Work email" icon={Mail} type="email" autoComplete="username" inputMode="email" required maxLength={254} value={form.email} onChange={set("email")} />
+        <NewPasswordField pill value={form.password} onChange={(password) => setForm({ ...form, password })} error={passwordError} />
         <Lockout seconds={lockedFor} />
         {!lockedFor && !passwordError && <ErrorNote error={error} />}
-        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Create company</Button>
+        <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>Create company</Button>
       </form>
-    </AuthCard>
+    </AuthCard></>
   );
 }
 
@@ -84,15 +85,15 @@ export function VerifyEmailPage() {
   const [password, setPassword] = useState("");
   const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => {
     await api.verifyEmail({ token: linkToken(), password });
-  }, { password, opens: true, then: () => { forgetLinkToken(); return navigate("/", { replace: true, state: REVEAL }); } });
+  }, { password, opens: true, then: () => { forgetLinkToken(); return navigate("/overview", { replace: true, state: REVEAL }); } });
   if (!linkToken() || code === "invalid_link") return <BadLink what="Confirmation" to="/login" action="Sign in to get a new link" />;
   return (
     <AuthCard title="Confirm your email" intro="Enter the password you chose, to show that this account is yours.">
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field label="Password" icon={LockKeyhole} type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
         <Lockout seconds={lockedFor} />
         {!lockedFor && <ErrorNote error={error} />}
-        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Confirm and sign in</Button>
+        <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>Confirm and sign in</Button>
       </form>
     </AuthCard>
   );
@@ -108,10 +109,10 @@ export function ForgotPasswordPage() {
   return (
     <AuthCard title="Reset your password" intro="We will email you a link. This also works while your account is locked." footer={<TextLink to="/login">Back to sign in</TextLink>}>
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Email" type="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Email" icon={Mail} type="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         <Lockout seconds={lockedFor} />
         {!lockedFor && <ErrorNote error={error} />}
-        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Send link</Button>
+        <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>Send link</Button>
       </form>
     </AuthCard>
   );
@@ -132,10 +133,10 @@ export function ResetPasswordPage() {
   return (
     <AuthCard title="Choose a new password" intro="This signs you out on every device.">
       <form onSubmit={onSubmit} className="space-y-4">
-        <NewPasswordField label="New password" value={password} onChange={setPassword} error={passwordError} />
+        <NewPasswordField pill label="New password" value={password} onChange={setPassword} error={passwordError} />
         <Lockout seconds={lockedFor} />
         {!lockedFor && !passwordError && <ErrorNote error={error} />}
-        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Change password</Button>
+        <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>Change password</Button>
       </form>
     </AuthCard>
   );
@@ -158,15 +159,15 @@ function AcceptInvitation() {
     forgetLinkToken();
     await api.switchCompany(organizationId);
     await queryClient.invalidateQueries({ queryKey: ["me"] });
-    await navigate("/", { replace: true });
+    await navigate("/overview", { replace: true });
   });
-  if (code === "invalid_link") return <BadLink what="Invitation" to="/" action="Go to the dashboard" />;
+  if (code === "invalid_link") return <BadLink what="Invitation" to="/overview" action="Go to the dashboard" />;
   return (
     <AuthCard title="Join a company" intro={<>You are signed in as <span className="break-all text-ink">{me?.user.email ?? "…"}</span>. The invitation must be for this address.</>}
-      footer={<TextLink to="/">Not now</TextLink>}>
+      footer={<TextLink to="/overview">Not now</TextLink>}>
       <form onSubmit={onSubmit} className="space-y-4">
         <ErrorNote error={error} />
-        <Button type="submit" look="primary" className="w-full" busy={busy}>Join company</Button>
+        <Button type="submit" look="primary" className={WIDE} busy={busy}>Join company</Button>
       </form>
     </AuthCard>
   );
@@ -188,11 +189,11 @@ function JoinWithNewAccount() {
   return (
     <AuthCard title="You are invited" intro="Create an account to join. The invitation already confirms your email address." footer={<>Already have an account? {signIn}</>}>
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Your name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-        <NewPasswordField value={password} onChange={setPassword} error={passwordError} />
+        <Field label="Your name" icon={UserRound} autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        <NewPasswordField pill value={password} onChange={setPassword} error={passwordError} />
         <Lockout seconds={lockedFor} />
         {!lockedFor && !passwordError && <ErrorNote error={error} />}
-        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Create account and join</Button>
+        <Button type="submit" look="primary" className={WIDE} busy={busy} disabled={lockedFor > 0}>Create account and join</Button>
       </form>
     </AuthCard>
   );

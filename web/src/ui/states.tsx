@@ -20,7 +20,7 @@ export function ErrorNote({ error, children, className = "" }: { error?: unknown
 
 export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
-    <div className="panel flex flex-col items-start gap-3 p-5">
+    <div className="panel flex flex-col items-start gap-4 p-6">
       <ErrorNote error={error} />
       <Button onClick={onRetry}>Try again</Button>
     </div>
@@ -29,8 +29,8 @@ export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry: () => 
 
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-      <h3 className="text-body">{title}</h3>
+    <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
+      <h3 className="text-[19px]">{title}</h3>
       {children && <p className="max-w-[48ch] text-cell text-muted">{children}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
@@ -48,7 +48,7 @@ export function NoAccess({ what }: { what: string }) {
 export const SkeletonRows = ({ rows = 6 }: { rows?: number }) => (
   <div role="status" aria-label="Loading" className="divide-y divide-line">
     {Array.from({ length: rows }, (_, i) => (
-      <div key={i} className="flex items-center gap-4 px-4 py-3">
+      <div key={i} className="flex items-center gap-4 px-6 py-4">
         <div className="skeleton size-6 shrink-0" />
         <div className="flex-1 space-y-2"><div className="skeleton h-3 w-2/5" /><div className="skeleton h-3 w-3/5" /></div>
         <div className="skeleton hidden h-3 w-24 sm:block" />

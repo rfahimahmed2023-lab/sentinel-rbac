@@ -39,7 +39,7 @@ export function MembersPage() {
   const reset = () => { setFilter("all"); setStatus(""); setText(""); };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 md:space-y-10">
       <PageHeader title="Team & Members" actions={permissions?.has("members.invite") && <Button look="primary" onClick={() => setInviting(true)}><Plus className="size-4" aria-hidden />Invite person</Button>}>
         People join by invitation only. Suspending or removing someone signs them out of this company at once.
       </PageHeader>
@@ -47,10 +47,10 @@ export function MembersPage() {
         { id: "all", label: "All", value: total("all") }, { id: "owner", label: "Owners", value: total("owner") }, { id: "admin", label: "Admins", value: total("admin") },
         { id: "auditor", label: "Auditors", value: total("auditor") }, { id: "member", label: "Members", value: total("member") },
       ]} />
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-[280px]">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden />
-          <input type="search" aria-label="Search by name or email" placeholder="Search by name or email" maxLength={100} className="field pl-9" value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-full sm:w-[320px]">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-faint" aria-hidden />
+          <input type="search" aria-label="Search by name or email" placeholder="Search by name or email" maxLength={100} className="field pl-11!" value={text} onChange={(e) => setText(e.target.value)} />
         </div>
         <FilterChip label="Status" value={status} onClear={() => setStatus("")}>
           <select aria-label="Status" className={chipControl} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}><option value="">Any status</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
@@ -103,7 +103,7 @@ function MemberList({ members, actionsFor }: { members: Member[]; actionsFor: (m
     return (
       <ul aria-label="Members" className="divide-y divide-line">
         {members.map((member) => (
-          <li key={member.id} className="flex items-start gap-2 py-3 pr-1 pl-4">
+          <li key={member.id} className="flex items-start gap-2 py-4 pr-2 pl-5">
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex items-center gap-2"><span className="truncate font-medium">{member.name}</span>{you(member)}</div>
               <div className="truncate text-cell text-muted">{member.email}</div>
@@ -118,13 +118,13 @@ function MemberList({ members, actionsFor }: { members: Member[]; actionsFor: (m
   }
   return (
     <table className="w-full table-fixed text-left text-cell">
-      <thead className="border-b border-line text-caption text-muted"><tr className="[&>th]:px-4 [&>th]:py-2 [&>th]:font-medium"><th>Person</th><th className="w-[18%]">Role</th><th className="w-[16%]">Status</th><th className="hidden w-[16%] lg:table-cell">Joined</th><th className="w-[60px]"><span className="sr-only">Actions</span></th></tr></thead>
+      <thead className="border-b border-line text-caption text-muted"><tr className="[&>th]:px-6 [&>th]:py-3.5 [&>th]:font-medium"><th>Person</th><th className="w-[18%]">Role</th><th className="w-[16%]">Status</th><th className="hidden w-[16%] lg:table-cell">Joined</th><th className="w-[76px]"><span className="sr-only">Actions</span></th></tr></thead>
       <tbody className="divide-y divide-line">
         {members.map((member) => (
-          <tr key={member.id} className="hover:bg-hover [&>td]:px-4 [&>td]:py-2">
-            <td><div className="flex items-center gap-2"><span className="truncate font-medium">{member.name}</span>{you(member)}</div><div className="truncate text-muted">{member.email}</div></td>
+          <tr key={member.id} className="h-14 hover:bg-hover [&>td]:px-6 [&>td]:py-1">
+            <td><div className="flex items-center gap-2"><span className="truncate font-medium">{member.name}</span>{you(member)}</div><div className="truncate text-caption text-muted">{member.email}</div></td>
             <td><Roles member={member} /></td><td><Status status={member.status} /></td>
-            <td className="hidden text-muted lg:table-cell">{formatDay(member.joinedAt)}</td><td className="!px-2">{menu(member)}</td>
+            <td className="hidden text-muted lg:table-cell">{formatDay(member.joinedAt)}</td><td className="px-4!">{menu(member)}</td>
           </tr>
         ))}
       </tbody>
@@ -197,14 +197,14 @@ function OpenInvitations() {
   const cancel = useCompanyChange((api, path, id: string) => api.call(`${path}/invitations/${id}`, { method: "DELETE" }));
   if (!data?.length) return null;
   return (
-    <section className="space-y-3">
+    <section className="space-y-5">
       <h2 className="text-section">{count(data.length, "open invitation")}</h2>
       <ul className="panel divide-y divide-line">
         {data.map((invitation) => {
           const role = roles?.find(({ id }) => id === invitation.roleId);
           const expired = new Date(invitation.expiresAt) < new Date();
           return (
-            <li key={invitation.id} className="flex items-center gap-4 px-4 py-2">
+            <li key={invitation.id} className="flex items-center gap-4 px-6 py-2.5">
               <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
                 <div className="truncate sm:flex-1">{invitation.email}</div>
                 <div className="sm:w-[120px]"><RoleBadge role={role?.systemRole ?? null} name={role?.name ?? "…"} /></div>

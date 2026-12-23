@@ -17,6 +17,18 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
 
 export const ROLE_ORDER: SystemRole[] = ["owner", "admin", "auditor", "member"];
 
+/**
+ * What the four roles allow, for the landing page, where nobody is signed in and the API cannot be asked.
+ * Copied from drizzle/0002_security.sql. A test compares the two.
+ */
+const EVERY = Object.keys(PERMISSION_INFO) as Permission[];
+export const ROLE_GRANTS: Record<SystemRole, readonly Permission[]> = {
+  owner: EVERY,
+  admin: EVERY.filter((permission) => permission !== "org.manage"),
+  auditor: ["org.read", "members.read", "roles.read", "audit.read", "audit.export"],
+  member: ["org.read", "members.read"],
+};
+
 interface Power { isOwner: boolean; permissions: ReadonlySet<Permission> }
 
 const isOwnerRole = (role: Role) => role.systemRole === "owner";

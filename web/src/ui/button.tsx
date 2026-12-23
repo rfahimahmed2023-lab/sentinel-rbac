@@ -2,14 +2,16 @@ import { LoaderCircle } from "lucide-react";
 import type { ComponentProps } from "react";
 
 const LOOKS = {
-  primary: "border-gold bg-gold text-on-gold hover:border-gold-strong hover:bg-gold-strong",
+  primary: "cta",
   secondary: "border-line bg-panel text-ink hover:border-line-strong hover:bg-hover active:bg-active",
+  /** On top of a drawing. */
+  glass: "border-white/20 bg-[#1a1c2b]/90 text-ink backdrop-blur-md hover:border-gold/60 hover:bg-[#262940]/80",
   ghost: "border-transparent text-muted hover:bg-hover hover:text-ink active:bg-active",
   danger: "border-threat/50 bg-panel text-threat hover:border-threat hover:bg-threat/10",
 };
 
 export const buttonStyle = (look: keyof typeof LOOKS = "secondary", extra = "") =>
-  `control inline-flex shrink-0 items-center justify-center gap-2 rounded-control border px-3 text-cell font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${LOOKS[look]} ${extra}`;
+  `control inline-flex shrink-0 items-center justify-center gap-2 rounded-control border px-4 text-cell font-semibold whitespace-nowrap transition-[background-color,border-color,color,filter,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${LOOKS[look]} ${extra}`;
 
 interface ButtonProps extends ComponentProps<"button"> { look?: keyof typeof LOOKS; busy?: boolean }
 

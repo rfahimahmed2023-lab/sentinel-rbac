@@ -151,7 +151,7 @@ function Monolith({ block, index, x, shapes, sweep, lifted, selected, onSelect, 
         <lineLoop ref={rim} geometry={shapes.rim}><lineBasicMaterial transparent toneMapped={false} /></lineLoop>
         <lineLoop ref={inlay} geometry={shapes.inlay}><lineBasicMaterial transparent toneMapped={false} /></lineLoop>
         <lineSegments ref={edges} geometry={shapes.edges}><lineBasicMaterial transparent toneMapped={false} /></lineSegments>
-        <mesh position-z={DEPTH / 2 + 0.04}><planeGeometry args={[0.8, 0.4]} /><meshBasicMaterial map={label} transparent depthWrite={false} color="#d9dde4" toneMapped={false} /></mesh>
+        <mesh position-z={DEPTH / 2 + 0.04}><planeGeometry args={[1.12, 0.56]} /><meshBasicMaterial map={label} transparent depthWrite={false} color="#d9dde4" toneMapped={false} /></mesh>
       </group>
     </group>
   );

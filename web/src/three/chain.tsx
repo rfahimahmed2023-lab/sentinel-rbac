@@ -34,7 +34,7 @@ const hudText = (event: AuditEvent) => `Event #${event.sequence} • ${actionLab
 /** A label that floats above one block. The drawing around it moves it, by transform. */
 export const Hud = ({ box, event }: { box: RefObject<HTMLDivElement | null>; event: AuditEvent | null }) => (
   <div ref={box} aria-hidden data-testid="hud"
-    className={`data pointer-events-none absolute top-0 left-0 z-10 rounded-control border border-line-strong bg-canvas px-2.5 py-1.5 whitespace-nowrap text-ink transition-opacity duration-150 ${event ? "opacity-100" : "opacity-0"}`}>
+    className={`data pointer-events-none absolute top-0 left-0 z-10 rounded-control border border-line-strong bg-canvas px-3 py-2 whitespace-nowrap text-ink transition-opacity duration-150 ${event ? "opacity-100" : "opacity-0"}`}>
     {event && hudText(event)}
   </div>
 );
@@ -76,10 +76,10 @@ export function FlatChain({ blocks, checking, run, selected, onSelect }: ChainPr
         {blocks.map(({ event, state, gap }, i) => (
           <li key={event.id} className="flex shrink-0 items-center">
             {i > 0 && (
-              <span className={`relative flex h-px items-center justify-center ${gap ? "w-20" : "w-5"}`}>
+              <span className={`relative flex h-px items-center justify-center ${gap ? "w-24" : "w-5"}`}>
                 <span className="absolute inset-0 opacity-50" style={{ background: BLOCK_COLOR[state] }} />
                 <span className="absolute inset-0 overflow-x-clip"><span className="packet" style={{ background: BLOCK_COLOR[state === "suspect" ? "suspect" : "plain"], animationDelay: `${i * 0.22}s` }} /></span>
-                {gap > 0 && <span className="data relative rounded-control bg-panel px-1 whitespace-nowrap text-faint"><span aria-hidden>+{gap.toLocaleString("en")}</span><span className="sr-only">{count(gap, "event")} in between</span></span>}
+                {gap > 0 && <span className="data relative rounded-control bg-[#141727] px-1.5 whitespace-nowrap text-faint"><span aria-hidden>+{gap.toLocaleString("en")}</span><span className="sr-only">{count(gap, "event")} in between</span></span>}
               </span>
             )}
             <button type="button" onClick={() => onSelect(event)} onFocus={(e) => point(event, e.currentTarget)} onBlur={() => setNear(null)}
@@ -87,8 +87,8 @@ export function FlatChain({ blocks, checking, run, selected, onSelect }: ChainPr
               aria-label={`Event ${event.sequence}, ${state === "plain" ? "not checked" : state}`} data-state={state}
               className={`group relative h-16 w-[60px] transition-transform duration-150 hover:-translate-y-1 ${checking ? "opacity-70" : ""}`}>
               <svg viewBox="0 0 60 64" className="absolute inset-0" fill="none" aria-hidden>
-                <path d={HEX} className="fill-canvas group-hover:fill-hover" stroke={selected === event.sequence ? "#C8A96A" : "#2E3440"} strokeWidth="1.2" />
-                <path d={HEX_INSIDE} stroke={BLOCK_COLOR.plain} strokeWidth="0.8" opacity="0.55" />
+                <path d={HEX} className="fill-canvas group-hover:fill-hover" stroke={selected === event.sequence ? "#C8A96A" : BLOCK_COLOR.plain} strokeWidth="1.2" />
+                <path d={HEX_INSIDE} stroke={BLOCK_COLOR.plain} strokeWidth="0.8" opacity="0.8" />
                 {/* The result lies on top and fades in as the light arrives. A new run plays it again. */}
                 {state !== "plain" && (
                   <g key={run} className={state === "broken" ? "block-break" : "block-light"} style={{ animationDelay: delay(i) }}>

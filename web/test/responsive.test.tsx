@@ -8,7 +8,7 @@ describe.each([360, 375, 430])("a %i px phone", (width) => {
   it("gets cards in place of tables, and the navigation in a drawer", async () => {
     setWidth(width);
     fakeApi();
-    const { user } = await open("/members");
+    const { user } = await open("/team");
     const list = await screen.findByRole("list", { name: "Members" });
     expect(within(list).getByText("Max Member")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
@@ -23,7 +23,7 @@ describe.each([360, 375, 430])("a %i px phone", (width) => {
 it.each([[768, false], [1024, false], [1280, true], [2560, true]])("at %i px shows tables, and a full sidebar: %s", async (width, full) => {
   setWidth(width);
   fakeApi();
-  await open("/members");
+  await open("/team");
   expect(await screen.findByRole("table")).toBeTruthy();
   const link = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Overview" });
   expect(link.textContent).toBe(full ? "Overview" : ""); // The narrow rail shows icons, and still names them.

@@ -5,12 +5,12 @@ export interface NavItem { to: string; label: string; icon: LucideIcon; needs?: 
 
 export const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Workspace", items: [
-    { to: "/", label: "Overview", icon: LayoutDashboard },
+    { to: "/overview", label: "Overview", icon: LayoutDashboard },
     { to: "/tenants", label: "Tenants & Realms", icon: Building2 },
   ] },
   { group: "Access", items: [
     { to: "/rbac", label: "Access Control / RBAC", icon: ShieldCheck },
-    { to: "/members", label: "Team & Members", icon: UsersRound, needs: "members.read" },
+    { to: "/team", label: "Team & Members", icon: UsersRound, needs: "members.read" },
   ] },
   { group: "Assurance", items: [
     { to: "/audit", label: "Audit Logs & 3D Chain", icon: FileClock, needs: "audit.read" },

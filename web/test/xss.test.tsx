@@ -29,7 +29,7 @@ describe("hostile text", () => {
     const server = fakeApi();
     server.members[2]!.name = ATTACK;
     server.members[2]!.email = `"${ATTACK}"@example.com`;
-    await open("/members");
+    await open("/team");
     expect(await screen.findByText(ATTACK)).toBeTruthy();
     expect(document.querySelectorAll("img, script")).toHaveLength(0);
   });
@@ -47,7 +47,7 @@ describe("the source", () => {
 
   it.each([
     ["raw HTML or code from text", /dangerouslySetInnerHTML|\b(inner|outer)HTML\b|insertAdjacentHTML|document\.write|\beval\s*\(|new Function/],
-    ["session storage or cookies", /sessionStorage|indexedDB|document\.cookie/],
+    ["browser databases or cookies", /indexedDB|document\.cookie/],
     ["logging", /console\.|debugger/],
     ["blocked pasting", /onPaste/],
     ["100vh, which phones get wrong", /h-screen|100vh/],
@@ -55,8 +55,12 @@ describe("the source", () => {
     expect(source.filter(([, text]) => pattern.test(text)).map(([path]) => path)).toEqual([]);
   });
 
-  it("keeps one display preference in local storage, and reads one public setting", () => {
-    expect(source.filter(([, text]) => text.includes("localStorage")).map(([path]) => path)).toEqual([join("src", "lib", "motion.tsx")]);
+  it("stores the view, the theme and that the intro was seen, and reads one public setting", () => {
+    const using = (storage: string) => source.filter(([, text]) => text.includes(storage)).map(([path]) => path).sort();
+    expect(using("localStorage")).toEqual([join("src", "lib", "motion.tsx"), join("src", "lib", "theme.tsx")]);
+    expect(using("sessionStorage")).toEqual([join("src", "shell", "preloader.tsx")]);
+    const keys = source.flatMap(([, text]) => text.match(/const KEY = "[^"]+"/g) ?? []).sort();
+    expect(keys).toEqual(['const KEY = "heimdall.boot"', 'const KEY = "heimdall.theme"', 'const KEY = "heimdall.view"']);
     const settings = new Set(source.flatMap(([, text]) => text.match(/VITE_\w+/g) ?? []));
     expect([...settings]).toEqual(["VITE_API_URL"]);
   });

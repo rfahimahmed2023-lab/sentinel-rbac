@@ -14,7 +14,9 @@ import { Dot, SLIDE } from "../ui/bits";
 import { IconButton } from "../ui/button";
 import { Modal } from "../ui/dialog";
 import { Menu } from "../ui/menu";
+import { Orb } from "../ui/orb";
 import { ErrorNote } from "../ui/states";
+import { ThemeToggle } from "../ui/theme-toggle";
 import { CommandPalette } from "./command-palette";
 import { allowedNav } from "./nav";
 import { isReveal } from "./reveal";
@@ -44,6 +46,7 @@ function Frame() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(trackSpot, []);
+  useMood();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
   const attempt = (work: Promise<unknown>) => { setError(null); work.catch(setError); };
@@ -53,15 +56,15 @@ function Frame() {
   return (
     <div className={`flex min-h-dvh ${reveal ? "reveal" : ""}`}>
       <a href="#main" className="sr-only z-50 rounded-control bg-gold px-3 py-2 text-on-gold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line md:flex ${full ? "w-[240px]" : "w-14 items-center"}`}>
-        <div className={`flex h-14 items-center ${full ? "px-4" : ""}`}><BrandLogo withName={full} /></div>
+      <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-[var(--panel-fill)] backdrop-blur-xl md:flex ${full ? "w-[272px]" : "w-[72px] items-center"}`}>
+        <div className={`flex h-[72px] items-center ${full ? "px-6" : ""}`}><BrandLogo size={28} withName={full} /></div>
         <Navigation compact={!full} />
         <Account compact={!full} onSignOut={signOut} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-line bg-canvas pt-safe">
-          <div className="flex h-14 items-center gap-1.5 px-safe sm:gap-2">
+        <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,var(--color-canvas)_82%,transparent)] pt-safe backdrop-blur-xl">
+          <div className="flex h-16 items-center gap-1 px-safe sm:gap-2 md:h-[72px]">
             {!full && <IconButton label="Open navigation" className="-ml-2 md:hidden" onClick={() => setDrawer(true)}><MenuIcon className="size-5" /></IconButton>}
             <CompanySwitcher onSwitch={switchTo} />
             <div className="flex-1" />
@@ -71,13 +74,14 @@ function Frame() {
               className="control control-square flex items-center justify-center gap-2 rounded-control text-muted hover:bg-hover hover:text-ink lg:border lg:border-line lg:px-2.5 lg:hover:border-line-strong">
               <Search className="size-4" aria-hidden />
               <span className="text-cell max-lg:sr-only">Search<span className="sr-only"> commands and pages</span></span>
-              <kbd aria-hidden className="hidden rounded-[4px] bg-active px-1 font-mono text-label tracking-normal lg:inline">{/Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+              <kbd aria-hidden className="hidden rounded-[4px] bg-active px-1 font-mono text-caption lg:inline">{/Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
             </button>
             <ViewToggle />
+            <ThemeToggle className="max-md:-mr-2" />
           </div>
         </header>
         {error !== null && <div className="border-b border-line px-safe py-2"><ErrorNote error={error} /></div>}
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-safe pt-6 pb-safe focus:outline-none md:pb-10"><Outlet /></main>
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1560px] min-w-0 flex-1 px-safe pt-8 pb-safe focus:outline-none md:pt-10 md:pb-16"><Outlet /></main>
       </div>
 
       {drawer && (
@@ -87,25 +91,36 @@ function Frame() {
           <Account compact={false} onSignOut={signOut} />
         </Modal>
       )}
-      {palette && <CommandPalette onClose={() => setPalette(false)} onSwitch={(id) => { switchTo(id); void navigate("/"); }} onSignOut={signOut} />}
+      {palette && <CommandPalette onClose={() => setPalette(false)} onSwitch={(id) => { switchTo(id); void navigate("/overview"); }} onSignOut={signOut} />}
     </div>
   );
+}
+
+/** The light behind the page turns crimson while the last check says that something was tampered with. */
+function useMood() {
+  const { check, pending } = useVerify();
+  const alert = !pending && check?.result.valid === false;
+  useEffect(() => {
+    if (!alert) return;
+    document.documentElement.dataset.mood = "alert";
+    return () => { delete document.documentElement.dataset.mood; };
+  }, [alert]);
 }
 
 function Navigation({ compact, onNavigate }: { compact: boolean; onNavigate?: () => void }) {
   const permissions = usePermissions();
   const pill = useId(); // The drawer and the sidebar each slide their own.
   return (
-    <nav aria-label="Main" className={`min-h-0 w-full flex-1 overflow-y-auto py-2 ${compact ? "px-1.5" : "px-2"}`}>
+    <nav aria-label="Main" className={`min-h-0 w-full flex-1 overflow-y-auto py-3 ${compact ? "px-3" : "px-4"}`}>
       {allowedNav(permissions).map(({ group, items }) => (
-        <div key={group} className="mb-4">
-          {!compact && <div className="px-2.5 pb-1 text-label font-medium text-faint uppercase">{group}</div>}
+        <div key={group} className="mb-6">
+          {!compact && <div className="px-3 pb-2 text-caption font-semibold text-faint">{group}</div>}
           {items.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === "/"} onClick={onNavigate} aria-label={compact ? label : undefined} title={compact ? label : undefined}
-              className={({ isActive }) => `control relative isolate flex items-center gap-2.5 rounded-control text-cell transition-colors duration-150 ${compact ? "justify-center" : "px-2.5"} ${isActive ? "font-medium text-ink" : "text-muted hover:bg-hover hover:text-ink"}`}>
+            <NavLink key={to} to={to} onClick={onNavigate} aria-label={compact ? label : undefined} title={compact ? label : undefined}
+              className={({ isActive }) => `control relative isolate flex items-center gap-3 rounded-control text-cell transition-colors duration-150 ${compact ? "justify-center" : "px-3"} ${isActive ? "font-semibold text-ink" : "text-muted hover:bg-hover hover:text-ink"}`}>
               {({ isActive }) => <>
                 {isActive && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-control bg-active before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-gold" />}
-                <Icon className="size-4 shrink-0" aria-hidden />{!compact && label}
+                <Icon className="size-[18px] shrink-0" aria-hidden />{!compact && label}
               </>}
             </NavLink>
           ))}
@@ -120,12 +135,12 @@ function Account({ compact, onSignOut }: { compact: boolean; onSignOut: () => vo
   const user = useMe().data?.user;
   const membership = useOwnMembership();
   return (
-    <div className="w-full border-t border-line p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+    <div className="w-full border-t border-line p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
       <Menu label={[user?.name, membership?.roles.map((role) => role.name).join(", "), "your account"].filter(Boolean).join(" ")} up align="left"
         triggerClass={`control flex w-full items-center gap-2.5 rounded-control text-left hover:bg-hover ${compact ? "justify-center" : "px-2 py-1.5"}`}
         trigger={<>
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-active text-caption font-medium before:content-[attr(data-initial)]" aria-hidden data-initial={user?.name.trim()[0]?.toUpperCase() ?? "?"} />
-          {!compact && <span className="min-w-0 flex-1"><span className="block truncate text-cell">{user?.name ?? "…"}</span><span className="block text-caption text-muted">{membership ? <RoleBadge role={mainRole(membership)} /> : user?.email}</span></span>}
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-active text-caption font-medium before:content-[attr(data-initial)]" aria-hidden data-initial={user?.name.trim()[0]?.toUpperCase() ?? "?"} />
+          {!compact && <span className="min-w-0 flex-1"><span className="block truncate text-cell">{user?.name ?? "…"}</span>{" "}<span className="block text-caption text-muted">{membership ? <RoleBadge role={mainRole(membership)} /> : user?.email}</span></span>}
         </>}
         items={[
           { label: <><KeyRound className="size-4" />Security & sessions</>, onSelect: () => void navigate("/security") },
@@ -143,7 +158,7 @@ function CompanySwitcher({ onSwitch }: { onSwitch: (id: string) => void }) {
   return (
     <Menu label={`Company: ${active?.name ?? "none selected"}`} align="left"
       triggerClass="control flex max-w-full items-center gap-2 rounded-control px-2 text-body font-medium hover:bg-hover"
-      trigger={<><span className="max-w-[34vw] truncate sm:max-w-[240px]">{active?.name ?? "Choose a company"}</span><ChevronsUpDown className="size-3.5 shrink-0 text-faint" aria-hidden /></>}
+      trigger={<><span className="max-w-[29vw] truncate sm:max-w-[272px]">{active?.name ?? "Choose a company"}</span><ChevronsUpDown className="size-4 shrink-0 text-faint" aria-hidden /></>}
       items={me.organizations.map((company) => ({
         key: company.id, current: company.id === active?.id, onSelect: () => { if (company.id !== active?.id) onSwitch(company.id); },
         label: <><span className="min-w-0 flex-1 truncate">{company.name}</span>{company.id === active?.id && <Dot tone="gold" />}</>,
@@ -157,7 +172,7 @@ function StepUpPill() {
   const left = useCountdown(steppedUpUntil);
   return left > 0 && (
     <span title="Password confirmed. Protected actions will not ask again until this runs out."
-      className="flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-gold/40 px-2 text-gold">
+      className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-gold/40 px-2.5 text-gold">
       <KeyRound className="size-3.5" aria-hidden /><span className="sr-only">Password confirmed for another</span><span className="data">{formatClock(left)}</span>
     </span>
   );
@@ -174,7 +189,7 @@ function ChainBadge() {
     <button type="button" onClick={() => void navigate("/audit")} aria-label={`${text}. Open the audit log`} title={check ? `${text}, ${formatAgo(check.checkedAt)}` : text}
       className="control control-square flex shrink-0 items-center justify-center gap-2 rounded-control px-2 text-cell text-muted hover:bg-hover hover:text-ink">
       <span className="relative flex">
-        <Link2 className={`size-4 ${{ neutral: "text-faint", gold: "text-gold", verified: "text-verified", threat: "text-threat" }[tone]}`} aria-hidden />
+        {pending ? <Orb size={18} /> : <Link2 className={`size-4 ${{ neutral: "text-faint", gold: "text-gold", verified: "text-verified", threat: "text-threat" }[tone]}`} aria-hidden />}
         {tone === "verified" && !pending && <span className="absolute -top-1 -right-1 flex"><Dot tone="verified" live /></span>}
       </span>
       <span className={`hidden lg:inline ${tone === "threat" ? "text-threat" : ""}`}>{text}</span>
@@ -187,8 +202,8 @@ function ViewToggle() {
   if (!can3d()) return null;
   return (
     <button type="button" aria-pressed={flat} aria-label="2D, reduced motion" title={flat ? "Turn on 3D and motion" : "Switch to 2D and reduced motion"} onClick={() => setFlat(!flat)}
-      className="control control-square flex shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-muted hover:bg-hover hover:text-ink">
-      <Box className="size-4" aria-hidden /><span className="data w-4">{flat ? "2D" : "3D"}</span>
+      className="control control-square hidden shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-muted hover:bg-hover hover:text-ink sm:flex">
+      <Box className="size-4" aria-hidden /><span className="data w-5">{flat ? "2D" : "3D"}</span>
     </button>
   );
 }

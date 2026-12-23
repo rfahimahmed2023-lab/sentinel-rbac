@@ -18,13 +18,13 @@ export function TenantsPage() {
   const { data, error, refetch } = useMe();
   const [dialog, setDialog] = useState<"create" | Company | null>(null);
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 md:space-y-10">
       <PageHeader title="Tenants & Realms" actions={<Button look="primary" onClick={() => setDialog("create")}><Plus className="size-4" aria-hidden />New company</Button>}>
         Each company is separate, with its own people, roles and audit chain. You act in one at a time.
       </PageHeader>
       {error && !data ? <ErrorPanel error={error} onRetry={() => void refetch()} /> : !data ? <div className="panel"><SkeletonRows rows={3} /></div>
         : data.organizations.length === 0 ? <div className="panel"><Empty title="You are not in any company">Create one, or open the link in an invitation email.</Empty></div>
-        : <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{data.organizations.map((company) => <CompanyCard key={company.id} company={company} active={company.id === organizationId} onRename={() => setDialog(company)} />)}</ul>}
+        : <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{data.organizations.map((company) => <CompanyCard key={company.id} company={company} active={company.id === organizationId} onRename={() => setDialog(company)} />)}</ul>}
       {dialog === "create" ? <CreateDialog onClose={() => setDialog(null)} /> : dialog && <RenameDialog company={dialog} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -43,7 +43,7 @@ function CompanyCard({ company, active, onRename }: { company: Company; active: 
     setBusy(false);
   }
   return (
-    <li className={`${active ? "" : "spot"} flex min-w-0 flex-col gap-4 rounded-card border bg-panel p-4 ${active ? "border-gold" : "border-line"}`}>
+    <li className={`${active ? "" : "spot"} flex min-h-[176px] min-w-0 flex-col gap-6 rounded-card border bg-panel p-6 shadow-[var(--panel-shadow)] ${active ? "border-gold" : "border-line"}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><h2 className="truncate text-section">{company.name}</h2><div className="flex items-center gap-1"><span className="data truncate text-muted">{company.slug}</span><CopyText text={company.id} label="company id" /></div></div>
         {active && <Badge tone="gold">Active</Badge>}

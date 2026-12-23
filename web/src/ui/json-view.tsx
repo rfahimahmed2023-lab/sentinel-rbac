@@ -18,7 +18,7 @@ export function JsonView({ value, label }: { value: unknown; label: string }) {
   return (
     <div className="relative rounded-card border border-line bg-canvas">
       <div className="absolute top-2 right-2"><CopyText text={JSON.stringify(value, null, 2)} label={label} /></div>
-      <pre tabIndex={0} aria-label={label} className="data max-h-[60dvh] overflow-auto p-4 pr-12 leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">{parts}</pre>
+      <pre tabIndex={0} aria-label={label} className="data max-h-[60dvh] overflow-auto p-6 pr-14 leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{parts}</pre>
     </div>
   );
 }

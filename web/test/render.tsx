@@ -6,7 +6,7 @@ import { createQueryClient } from "../src/api/context";
 import { App } from "../src/app";
 
 /** The whole app at an address, as after a page load. */
-export async function open(path = "/") {
+export async function open(path = "/overview") {
   const api = createApiClient("http://api.test");
   const view = render(<MemoryRouter initialEntries={[path]}><App api={api} queryClient={createQueryClient()} /></MemoryRouter>);
   await act(() => api.restore());

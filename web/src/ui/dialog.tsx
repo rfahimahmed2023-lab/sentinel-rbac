@@ -4,10 +4,10 @@ import { Button, IconButton } from "./button";
 import { ErrorNote } from "./states";
 
 const SHAPES = {
-  dialog: "dialog-in m-auto w-[calc(100%-32px)] max-w-[440px] rounded-dialog border max-h-[calc(100dvh-32px)]",
-  drawer: "drawer-in ml-auto mr-0 my-0 h-dvh max-h-none w-full max-w-[520px] border-l pt-safe sm:rounded-l-dialog",
-  nav: "drawer-in ml-0 mr-auto my-0 h-dvh max-h-none w-[280px] max-w-[85vw] border-r pt-safe [--from:-100%]",
-  palette: "dialog-in mx-auto mt-[12dvh] mb-auto w-[calc(100%-32px)] max-w-[560px] rounded-dialog border max-h-[70dvh]",
+  dialog: "dialog-in m-auto w-[calc(100%-32px)] max-w-[500px] rounded-dialog border max-h-[calc(100dvh-32px)]",
+  drawer: "drawer-in ml-auto mr-0 my-0 h-dvh max-h-none w-full max-w-[620px] border-l pt-safe sm:rounded-l-dialog",
+  nav: "drawer-in ml-0 mr-auto my-0 h-dvh max-h-none w-[304px] max-w-[88vw] border-r pt-safe [--from:-100%]",
+  palette: "dialog-in mx-auto mt-[12dvh] mb-auto w-[calc(100%-32px)] max-w-[640px] rounded-dialog border max-h-[70dvh]",
 };
 
 interface ModalProps {
@@ -45,7 +45,7 @@ export function Modal({ title, onClose, shape = "dialog", alert = false, hideTit
     >
       <div className="flex h-full max-h-[inherit] flex-col">
         {hideTitle ? <h2 id={titleId} className="sr-only">{title}</h2> : (
-          <header className="flex items-center justify-between gap-4 border-b border-line py-2 pl-5 pr-2">
+          <header className="flex items-center justify-between gap-4 border-b border-line py-3 pl-6 pr-3">
             <h2 id={titleId} className="text-section">{title}</h2>
             <IconButton label="Close" onClick={onClose}><X className="size-4" /></IconButton>
           </header>
@@ -57,10 +57,10 @@ export function Modal({ title, onClose, shape = "dialog", alert = false, hideTit
 }
 
 export const ModalBody = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
-  <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 ${className}`}>{children}</div>
+  <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 ${className}`}>{children}</div>
 );
 export const ModalActions = ({ children }: { children: ReactNode }) => (
-  <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 pt-3 pb-safe sm:flex-row sm:justify-end sm:pb-3">{children}</footer>
+  <footer className="flex flex-col-reverse gap-2 border-t border-line px-6 pt-4 pb-safe sm:flex-row sm:justify-end sm:pb-4">{children}</footer>
 );
 
 interface AlertDialogProps {

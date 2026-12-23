@@ -27,10 +27,10 @@ const Outcome = ({ event }: { event: AuditEvent }) => (
 /** One event in a line, for short lists and phones. */
 export function EventLine({ event, to, onOpen }: { event: AuditEvent; to?: string; onOpen?: () => void }) {
   const person = usePeople()(event);
-  const className = "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-hover";
+  const className = "flex w-full items-start gap-4 px-6 py-4 text-left transition-colors duration-150 hover:bg-hover";
   const content = (
     <>
-      <span className="mt-1.5"><Dot tone={SEVERITY_TONE[event.severity]} /></span>
+      <span className="mt-1"><Dot tone={SEVERITY_TONE[event.severity]} /></span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{actionLabel(event.action)}</span><span className="shrink-0 text-caption text-muted" title={formatTime(event.createdAt)}>{formatAgo(event.createdAt)}</span></span>
         <span className="flex flex-wrap items-center gap-x-3 text-cell text-muted"><span className="truncate">{person}</span><Outcome event={event} /><span className="data">#{event.sequence}</span></span>
@@ -47,23 +47,24 @@ export function EventList({ events, selected, onOpen }: { events: AuditEvent[]; 
   return (
     <table className="w-full table-fixed text-left text-cell">
       <thead className="border-b border-line text-caption text-muted">
-        <tr className="[&>th]:px-3 [&>th]:py-2 [&>th]:font-medium [&>th:first-child]:pl-4">
-          <th className="w-[72px]">Event</th><th className="w-[168px]">Time</th><th>Action</th><th className="w-[20%]">Actor</th><th className="w-[100px]">Outcome</th>
-          <th className="hidden w-[100px] lg:table-cell">Severity</th><th className="hidden w-[140px] xl:table-cell">IP address</th><th className="hidden w-[140px] xl:table-cell">Hash</th>
+        <tr className="[&>th]:px-3 [&>th]:py-3.5 [&>th]:font-medium [&>th:first-child]:pl-6 [&>th:last-child]:pr-6">
+          <th className="w-[212px]">Time</th><th>Action</th><th className="w-[23%]">Actor</th><th className="w-[116px]">Outcome</th><th className="hidden w-[176px] lg:table-cell">Short hash</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-line">
         {events.map((event) => (
           <tr key={event.id} onClick={() => onOpen(event)} aria-selected={selected === event.sequence}
-            className={`cursor-pointer transition-colors duration-150 hover:bg-hover pointer-coarse:h-11 [&>td]:px-3 [&>td]:py-2 [&>td:first-child]:pl-4 ${selected === event.sequence ? "bg-active" : ""}`}>
-            <td className="data text-muted">{event.sequence}</td>
+            className={`h-14 cursor-pointer transition-colors duration-150 hover:bg-hover [&>td]:px-3 [&>td:first-child]:pl-6 [&>td:last-child]:pr-6 ${selected === event.sequence ? "bg-active" : ""}`}>
             <td className="data text-muted">{formatStamp(event.createdAt)}</td>
-            <td><button type="button" className="block max-w-full truncate text-left font-medium" onClick={(e) => { e.stopPropagation(); onOpen(event); }}>{actionLabel(event.action)}</button></td>
+            <td>
+              <span className="flex items-center gap-2.5">
+                <button type="button" className="min-h-11 min-w-0 truncate text-left font-medium" onClick={(e) => { e.stopPropagation(); onOpen(event); }}>{actionLabel(event.action)}</button>
+                {event.severity !== "info" && <span title={`Severity: ${event.severity}`}><Dot tone={SEVERITY_TONE[event.severity]} /><span className="sr-only">Severity {event.severity}</span></span>}
+              </span>
+            </td>
             <td className="truncate text-muted">{person(event)}</td>
             <td className="text-muted"><Outcome event={event} /></td>
-            <td className="hidden capitalize lg:table-cell"><Badge tone={SEVERITY_TONE[event.severity]}>{event.severity}</Badge></td>
-            <td className="data hidden truncate text-muted xl:table-cell">{event.ip ?? "None"}</td>
-            <td className="data hidden truncate text-faint xl:table-cell">{shortHash(event.hash)}</td>
+            <td className="data hidden truncate text-faint lg:table-cell">{shortHash(event.hash)}</td>
           </tr>
         ))}
       </tbody>
@@ -72,10 +73,10 @@ export function EventList({ events, selected, onOpen }: { events: AuditEvent[]; 
 }
 
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="grid grid-cols-[104px_1fr] items-baseline gap-3 py-1.5 text-cell"><dt className="text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd></div>
+  <div className="grid grid-cols-[112px_1fr] items-baseline gap-4 py-2 text-cell"><dt className="text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd></div>
 );
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="space-y-2"><h3 className="text-label font-medium text-faint uppercase">{title}</h3>{children}</section>
+  <section className="space-y-3"><h3 className="text-[19px]">{title}</h3>{children}</section>
 );
 const Id = ({ value, label }: { value: string | null; label: string }) => value
   ? <span className="flex items-center gap-1"><span className="data min-w-0 [overflow-wrap:anywhere]">{visible(value)}</span><CopyText text={value} label={label} /></span> : <span className="text-faint">None</span>;
@@ -90,7 +91,7 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
   ];
   return (
     <Modal title={`Event ${event.sequence}`} shape="drawer" onClose={onClose}>
-      <ModalBody className="space-y-6 pb-safe">
+      <ModalBody className="space-y-9 pb-safe">
         <div className="flex flex-wrap gap-2">
           <Badge tone={SEVERITY_TONE[event.severity]}><span className="capitalize">{event.severity}</span></Badge>
           <Badge tone={OUTCOME_TONE[event.outcome]}><span className="capitalize">{event.outcome}</span></Badge>
@@ -99,7 +100,7 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
         <ol className="grid gap-2 sm:grid-cols-[1fr_16px_1fr_16px_1fr] sm:items-center">
           {steps.flatMap(({ label, main, more }, i) => [
             ...(i ? [<li key={`to-${label}`} aria-hidden className="flex justify-center text-faint"><ArrowRight className="size-4 rotate-90 sm:rotate-0" /></li>] : []),
-            <li key={label} className="min-w-0 self-stretch rounded-card border border-line p-3">
+            <li key={label} className="min-w-0 self-stretch rounded-card border border-line p-4">
               <div className="text-caption text-muted">{label}</div>
               <div className="font-medium [overflow-wrap:anywhere]">{main}</div>
               <div className="data text-muted [overflow-wrap:anywhere]">{more}</div>
@@ -116,9 +117,9 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
           </dl>
         </Section>
         <Section title="Hash chain">
-          <dl className="rounded-card border border-line px-3 py-1.5">
+          <dl className="rounded-card border border-line px-5 py-3">
             <Fact label="prevHash"><Id value={event.previousHash} label="previous hash" /></Fact>
-            <div aria-hidden className="ml-[116px] text-faint"><ArrowRight className="size-3.5 rotate-90" /></div>
+            <div aria-hidden className="ml-[128px] text-faint"><ArrowRight className="size-4 rotate-90" /></div>
             <Fact label="eventHash"><Id value={event.hash} label="event hash" /></Fact>
           </dl>
         </Section>

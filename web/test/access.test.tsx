@@ -15,7 +15,7 @@ describe("what each role sees", () => {
     ["member", { audit: false, invite: false, export: false }],
   ])("%s", async (role, may) => {
     const server = fakeApi({ role });
-    const { unmount } = await open("/members");
+    const { unmount } = await open("/team");
     await screen.findByText("Max Member");
     expect(links().includes("Audit Logs & 3D Chain")).toBe(may.audit);
     expect(Boolean(screen.queryByRole("button", { name: "Invite person" }))).toBe(may.invite);
@@ -33,7 +33,7 @@ describe("what each role sees", () => {
 
   it("offers an Admin actions only on people below them, and no action on themselves", async () => {
     fakeApi({ role: "admin" });
-    const { user } = await open("/members");
+    const { user } = await open("/team");
     await screen.findByText("Max Member");
     await waitFor(() => expect(screen.getAllByRole("button", { name: /^Actions for/ })).toHaveLength(2));
     expect(screen.queryByRole("button", { name: "Actions for Ann Admin" })).toBeNull();
@@ -67,7 +67,7 @@ describe("what each role sees", () => {
 
 describe("the password prompt", () => {
   async function suspendMax() {
-    const { user, ...rest } = await open("/members");
+    const { user, ...rest } = await open("/team");
     await screen.findByText("Max Member");
     await user.click(await screen.findByRole("button", { name: "Actions for Max Member" }));
     await user.click(screen.getByRole("menuitem", { name: "Suspend" }));
@@ -110,7 +110,7 @@ describe("the password prompt", () => {
 
   it("also appears when the server asks for it, and the request is repeated", async () => {
     const server = fakeApi();
-    const { user, api } = await open("/members");
+    const { user, api } = await open("/team");
     await screen.findByText("Max Member");
     await api.confirmPassword(PASSWORD);
     let refused = false;

@@ -1,4 +1,4 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { forgetLinkToken } from "../src/lib/link-token";
 
@@ -19,6 +19,8 @@ HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); 
 HTMLCanvasElement.prototype.getContext = (() => null) as never;
 window.scrollTo = () => {};
 
+// The gate holds each sign-in for 1.35 s.
+configure({ asyncUtilTimeout: 4000 });
 beforeEach(() => setWidth(1440));
 afterEach(() => {
   cleanup();

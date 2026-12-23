@@ -15,9 +15,9 @@ import { errorText, ErrorNote, ErrorPanel, SkeletonRows } from "../ui/states";
 export function SecurityPage() {
   usePageTitle("Security & sessions");
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 md:space-y-10">
       <PageHeader title="Security & Sessions" actions={<Health />}>Your own devices and password. These apply to every company you belong to.</PageHeader>
-      <div className="grid items-start gap-6 xl:grid-cols-[1fr_400px]"><Devices /><ChangePassword /></div>
+      <div className="grid items-start gap-10 xl:grid-cols-[1fr_440px]"><Devices /><ChangePassword /></div>
     </div>
   );
 }
@@ -25,7 +25,7 @@ export function SecurityPage() {
 function Health() {
   const { data } = useHealth();
   return (
-    <span role="status" className="control inline-flex items-center gap-2 rounded-control border border-line px-3 text-cell">
+    <span role="status" className="control inline-flex items-center gap-2 rounded-full border border-line px-4 text-cell">
       <Dot tone={!data ? "neutral" : data.ok ? "verified" : "threat"} />{!data ? "Checking the API" : data.ok ? "API operational" : "API not available"}
       {data?.ok && <span className="data text-muted">{data.ms} ms</span>}
     </span>
@@ -42,7 +42,7 @@ function Devices() {
     await queryClient.invalidateQueries({ queryKey: ["sessions"] });
   }
   return (
-    <section className="min-w-0 space-y-3">
+    <section className="min-w-0 space-y-5">
       <h2 className="text-section">Signed-in devices</h2>
       {error && !data ? <ErrorPanel error={error} onRetry={() => void refetch()} /> : (
         <div className="panel">
@@ -51,12 +51,12 @@ function Devices() {
               {data.map((session) => {
                 const Icon = /iPhone|Android|Mobile/.test(session.userAgent ?? "") ? Smartphone : Laptop;
                 return (
-                  <li key={session.id} className="flex items-start gap-3 px-4 py-3">
-                    <Icon className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+                  <li key={session.id} className="flex items-start gap-4 px-6 py-5">
+                    <Icon className="mt-1 size-5 shrink-0 text-muted" aria-hidden />
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{describeDevice(session.userAgent)}</span>{session.current && <Badge tone="gold">This device</Badge>}</div>
+                      <div className="flex flex-wrap items-center gap-2"><span className="font-medium" title={visible(session.userAgent ?? "")}>{describeDevice(session.userAgent)}</span>{session.current && <Badge tone="gold">This device</Badge>}</div>
                       <div className="flex flex-wrap gap-x-4 text-cell text-muted"><span className="data">{session.ip ?? "Unknown address"}</span><span title={formatTime(session.lastSeenAt)}>Last active {formatAgo(session.lastSeenAt)}</span><span>Signed in {formatAgo(session.createdAt)}</span></div>
-                      <div className="data truncate text-faint" title={visible(session.userAgent ?? "")}>{visible(session.userAgent ?? "")}</div>
+                      
                     </div>
                     {!session.current && <Button look="danger" onClick={() => setEnding(session)}>Revoke</Button>}
                   </li>
@@ -101,9 +101,9 @@ function ChangePassword() {
     setBusy(false);
   }
   return (
-    <section className="space-y-3">
+    <section className="space-y-5">
       <h2 className="text-section">Change password</h2>
-      <form onSubmit={submit} className="panel space-y-4 p-4">
+      <form onSubmit={submit} className="panel space-y-5 p-6">
         <p className="text-cell text-muted">Your other devices are signed out at once. This one stays signed in.</p>
         <Field label="Current password" type="password" autoComplete="current-password" required maxLength={128} value={current} onChange={(e) => setCurrent(e.target.value)} error={code === "wrong_password" ? errorText(error) : null} />
         <NewPasswordField label="New password" value={next} onChange={setNext} error={code === "password_leaked" ? "This password appears in known data leaks. Choose a different one." : null} />

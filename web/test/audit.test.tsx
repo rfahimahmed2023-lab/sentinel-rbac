@@ -59,7 +59,7 @@ describe("verifying the chain", () => {
 
   it("runs from the command palette", async () => {
     const server = fakeApi();
-    const { user } = await open("/");
+    const { user } = await open("/overview");
     await screen.findByRole("heading", { name: "Chain verified" });
     server.calls.length = 0;
     await user.keyboard("{Control>}k{/Control}");

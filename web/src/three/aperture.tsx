@@ -1,5 +1,8 @@
-import { useId } from "react";
+import { type CSSProperties, useId } from "react";
+import { useFlat } from "../lib/motion";
+import { type Shot, type Stage, useFire } from "./fire";
 import { with2dFallback } from "./lazy";
+import { RUNES } from "./runes";
 
 /**
  * idle: waiting. checking: the server is working. verified: the chain is intact. open: signed in.
@@ -10,19 +13,28 @@ export interface ApertureProps {
   state: ApertureState;
   /** Characters typed into a password field, up to NOTCHES. The ring moves on by one for each. */
   charge?: number;
+  /** Turns the energy from cyan and violet to magenta and gold, for creating something new. */
+  warm?: boolean;
+  /** The sequence that is playing. */
+  shot?: Shot | null;
+  /** How much of the box the gate leaves free on each side for its light, as a share of its own size. */
+  room?: number;
 }
 
 export const NOTCHES = 15;
-/** How long the gate takes to open after signing in. */
-export const GATE_MS = 800;
 export const BLADES = 9;
 
 export const APERTURE_COLOR: Record<ApertureState, string> = {
   idle: "#C8A96A", checking: "#D8BC82", verified: "#10B981", open: "#D8BC82", armed: "#C8A96A", denied: "#EF4444", locked: "#EF4444",
 };
-const CLOSED: Record<ApertureState, number> = { idle: 0.42, checking: 0.62, verified: 0.2, open: -1.5, armed: 0.3, denied: 1, locked: 1 };
+/** Cyan, electric violet, magenta and molten gold. */
+export const PRISM = ["#22D3EE", "#8B5CF6", "#EC4899", "#F59E0B"];
+const CLOSED: Record<ApertureState, number> = { idle: 0.02, checking: 0.32, verified: -0.08, open: -1.5, armed: -0.04, denied: 1, locked: 1 };
+/** The blades lock tighter while the core ignites and the beam fires, and give way only after that. */
+const HELD = 0.66;
 /** How far each blade swings in: 1 is shut, 0 is open, and below 0 it leaves the opening completely. */
-export const closedness = (state: ApertureState, charge = 0) => CLOSED[state] - (state === "idle" && charge >= NOTCHES ? 0.16 : 0);
+export const closedness = (state: ApertureState, charge = 0, stage: Stage | null = null) =>
+  stage ? (stage === "open" ? CLOSED.open : HELD) : CLOSED[state] - (state === "idle" && charge >= NOTCHES ? 0.12 : 0);
 /** A blade's turn around its pivot, in radians. */
 export const bladeAngle = (closed: number) => 0.02 + closed * 0.58;
 
@@ -36,59 +48,99 @@ const ring = (n: number) => Array.from({ length: n }, (_, i) => i);
  * The same gate as the 3D one, with the same blades and states, as an SVG. It shows while 3D loads and
  * in 2D mode. Movement is CSS, on transform and opacity only, and stops with the system's reduced-motion setting.
  */
-export function FlatAperture({ state, charge = 0 }: ApertureProps) {
+export function FlatAperture({ state, charge = 0, warm = false, shot = null, room = 0.1 }: ApertureProps) {
   const id = useId();
   const color = APERTURE_COLOR[state];
+  const alarm = state === "denied" || state === "locked";
+  const prism = alarm ? ["#F87171", "#EF4444", "#B91C1C", "#7F1D1D"] : PRISM;
+  const half = 2.35 * (1 + room);
   const lit = Math.min(charge, NOTCHES);
-  const turn = `rotate(${bladeAngle(closedness(state, charge))}rad)`;
+  const turn = `rotate(${bladeAngle(closedness(state, charge, shot?.stage))}rad)`;
   const blade = (i: number) => (
     <g key={i} transform={`rotate(${(-360 / BLADES) * i}) translate(${PIVOT} 0) scale(1 -1)`}>
       <path className="gate-blade" d={BLADE} fill={`url(#${id}blade)`} stroke="#3A404B" strokeWidth="0.012" style={{ transform: turn }} />
     </g>
   );
   return (
-    <svg viewBox="-2.5 -2.5 5 5" className="gate absolute inset-0 m-auto h-full max-h-[620px] w-full max-w-[620px] p-[2%]" fill="none" aria-hidden data-state={state} data-live>
+    <svg viewBox={`${-half} ${-half} ${half * 2} ${half * 2}`} className="gate absolute inset-0 m-auto size-full overflow-visible" fill="none" aria-hidden data-state={state} data-stage={shot?.stage} data-live>
       <defs>
         <clipPath id={`${id}seam`}><path d="M0 0 L3 0.8 V-6 H1.4Z" /></clipPath>
         <clipPath id={`${id}clip`}><circle r="1.76" /></clipPath>
         <radialGradient id={`${id}core`}>
-          <stop offset="0" stopColor={state === "open" ? "#F6EFD9" : color} /><stop offset="0.35" stopColor={color} stopOpacity="0.5" />
-          <stop offset="0.7" stopColor={state === "open" ? "#8FD8E8" : color} stopOpacity="0.14" /><stop offset="1" stopColor={color} stopOpacity="0" />
+          <stop offset="0" stopColor="#fff" /><stop offset="0.16" stopColor={alarm ? "#FCA5A5" : "#E8F9FF"} /><stop offset="0.36" stopColor={prism[0]} stopOpacity="0.75" />
+          <stop offset="0.62" stopColor={prism[1]} stopOpacity="0.5" /><stop offset="0.85" stopColor={prism[2]} stopOpacity="0.3" /><stop offset="1" stopColor={prism[3]} stopOpacity="0.12" />
         </radialGradient>
-        <linearGradient id={`${id}blade`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#262B34" /><stop offset="0.55" stopColor="#14171C" /><stop offset="1" stopColor="#0E1014" /></linearGradient>
-        <linearGradient id={`${id}ring`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#3A404B" /><stop offset="0.45" stopColor="#1A1D23" /><stop offset="1" stopColor="#2B3038" /></linearGradient>
+        {ring(4).map((i) => <radialGradient key={i} id={`${id}tint${i}`}><stop offset="0" stopColor={prism[i]} stopOpacity="0.95" /><stop offset="1" stopColor={prism[i]} stopOpacity="0" /></radialGradient>)}
+        <radialGradient id={`${id}warm`}><stop offset="0" stopColor="#fff" /><stop offset="0.3" stopColor="#F59E0B" stopOpacity="0.85" /><stop offset="0.7" stopColor="#EC4899" stopOpacity="0.55" /><stop offset="1" stopColor="#8B5CF6" stopOpacity="0" /></radialGradient>
+        <radialGradient id={`${id}halo`}><stop offset="0.5" stopColor={prism[1]} stopOpacity="0" /><stop offset="0.72" stopColor={prism[1]} stopOpacity="0.32" /><stop offset="1" stopColor={prism[0]} stopOpacity="0" /></radialGradient>
+        <radialGradient id={`${id}hot`}><stop offset="0" stopColor="#fff" /><stop offset="0.35" stopColor="#E0FAFF" stopOpacity="0.95" /><stop offset="1" stopColor="#A78BFA" stopOpacity="0" /></radialGradient>
+        <linearGradient id={`${id}blade`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#3A4150" /><stop offset="0.55" stopColor="#1B1F29" /><stop offset="1" stopColor="#12141C" /></linearGradient>
+        <linearGradient id={`${id}ring`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#59606F" /><stop offset="0.45" stopColor="#22262F" /><stop offset="1" stopColor="#3C4350" /></linearGradient>
       </defs>
 
-      <circle r="1.8" fill="#07080A" />
+      <circle r="3.2" fill={`url(#${id}halo)`} />
+      <circle r="1.8" fill="#0C0A16" />
       <g clipPath={`url(#${id}clip)`}>
         <g className="gate-core">
           <circle r="1.75" fill={`url(#${id}core)`} />
-          <g className="gate-swirl" stroke={color} strokeWidth="0.014" strokeLinecap="round">
-            {ring(18).map((i) => <path key={i} d="M0.1 0 C0.5 0.34 0.9 0.3 1.7 -0.12" opacity={i % 3 ? 0.3 : 0.75} transform={`rotate(${i * 20})`} />)}
+          <circle className="gate-warm" r="1.75" fill={`url(#${id}warm)`} opacity={warm && !alarm ? 0.8 : 0} />
+          <g className="gate-swirl">{ring(4).map((i) => <circle key={i} cx="0.86" r="0.95" fill={`url(#${id}tint${i})`} transform={`rotate(${i * 90})`} />)}</g>
+          <g className="gate-swirl" strokeWidth="0.05" strokeLinecap="round">
+            {ring(16).map((i) => <path key={i} d="M0.12 0 C0.5 0.42 0.95 0.34 1.72 -0.2" stroke={prism[i % 4]} opacity={i % 2 ? 0.85 : 0.5} transform={`rotate(${i * 22.5})`} />)}
           </g>
+          <g className="gate-swirl" stroke="#fff" strokeWidth="0.012" strokeLinecap="round">
+            {ring(24).map((i) => <path key={i} d="M0.16 0 C0.44 0.3 0.9 0.44 1.7 0.1" opacity={i % 3 ? 0.35 : 0.8} transform={`rotate(${i * 15})`} />)}
+          </g>
+          <circle className={shot ? "gate-hot" : ""} key={shot?.stage} r="0.62" fill={`url(#${id}hot)`} opacity="0.9" />
         </g>
         {ring(BLADES).map(blade)}
         {/* Each blade lies over the one before, so the last would lie over the first. Drawing the first ones again there closes the circle. */}
         <g clipPath={`url(#${id}seam)`}>{ring(3).map(blade)}</g>
       </g>
-      <circle r="1.87" stroke={`url(#${id}ring)`} strokeWidth="0.21" />
-      <g className="gate-inner" stroke="#5B6270" strokeWidth="0.014">{ring(72).map((i) => <path key={i} d={`M${i % 6 ? 1.88 : 1.82} 0H1.93`} transform={`rotate(${i * 5})`} />)}</g>
+      <circle r="1.87" stroke={`url(#${id}ring)`} strokeWidth="0.25" />
+      <g className="gate-inner" strokeWidth="0.02" strokeLinecap="round">
+        {RUNES.map((strokes, i) => (
+          <path key={i} className="gate-rune" stroke={color} style={{ "--i": i } as CSSProperties} transform={`rotate(${i * 15}) translate(0 -1.87) scale(0.1 -0.1)`}
+            vectorEffect="none" strokeWidth="0.2" d={strokes.map(([x1, y1, x2, y2]) => `M${x1} ${y1}L${x2} ${y2}`).join("")} />
+        ))}
+      </g>
       <circle r="2.17" stroke={`url(#${id}ring)`} strokeWidth="0.26" />
-      <g className="gate-outer"><circle r="2.31" stroke="#2E3440" strokeWidth="0.06" strokeDasharray="0.05 0.0709" /></g>
-      <circle className="gate-rim" r="2.03" stroke={color} strokeWidth="0.022" />
+      <g className="gate-outer"><circle r="2.31" stroke="#565D6B" strokeWidth="0.06" strokeDasharray="0.05 0.0709" /></g>
+      <circle className="gate-rim" r="2.03" stroke={color} strokeWidth="0.03" />
       {/* One lit mark for each character, up to the 15 a password needs. */}
       <g style={{ transform: `rotate(${lit * 6}deg)` }} className="gate-notches" strokeWidth="0.03" strokeLinecap="round">
-        {ring(NOTCHES).map((i) => <path key={i} d="M2.12 0H2.22" transform={`rotate(${-90 - i * 24})`} stroke={i < lit ? "#D8BC82" : "#3A404B"} />)}
+        {ring(NOTCHES).map((i) => <path key={i} d="M2.12 0H2.22" transform={`rotate(${-90 - i * 24})`} stroke={i < lit ? "#FFDF9A" : "#6B7280"} />)}
       </g>
-      {state === "checking" && <path className="gate-scan" d="M2.03 0 A2.03 2.03 0 0 0 0 -2.03" stroke="#F0DDB0" strokeWidth="0.04" strokeLinecap="round" />}
-      {state === "open" && <circle className="gate-wave" r="1" stroke="#8FD8E8" strokeWidth="0.03" />}
+      {state === "checking" && <path className="gate-scan" d="M2.03 0 A2.03 2.03 0 0 0 0 -2.03" stroke="#FFF1CF" strokeWidth="0.05" strokeLinecap="round" />}
+      {shot?.stage === "ignition" && (
+        <g className="gate-draw" strokeWidth="0.03" strokeLinecap="round">{ring(20).map((i) => <path key={i} d="M2.5 0 C1.9 0.9 1.1 0.9 0.5 0.1" stroke={prism[i % 4]} transform={`rotate(${i * 18})`} />)}</g>
+      )}
+      {shot && shot.stage !== "ignition" && (
+        <>
+          {/* The beam comes straight at the viewer here, so it is a burst: rays, a white heart, and rings that run outward. */}
+          <g className="gate-rays">{ring(28).map((i) => <path key={i} d={`M0.2 -0.02 L${i % 3 ? 2.5 : 3.3} -${i % 2 ? 0.07 : 0.13} V${i % 2 ? 0.07 : 0.13} L0.2 0.02Z`} fill={prism[i % 4]} opacity={i % 2 ? 0.5 : 0.75} transform={`rotate(${i * (360 / 28) + (i % 5)})`} />)}</g>
+          <circle className="gate-hot" r="1.5" fill={`url(#${id}hot)`} />
+          {ring(3).map((i) => <circle key={i} className="gate-wave" r="1.3" stroke={prism[i]} strokeWidth="0.07" style={{ animationDelay: `${i * 110}ms` }} />)}
+        </>
+      )}
     </svg>
   );
 }
 
 const Drawing = with2dFallback(() => import("./aperture-scene"), FlatAperture);
 
+interface GateProps extends Omit<ApertureProps, "shot"> {
+  /** Each new number fires the whole sequence once, and then the gate goes back to its state. */
+  pulse?: number;
+  className?: string;
+}
+
 /** Fills its parent, which sets the size. Decoration only: the page always says the same thing in words. */
-export function Aperture({ className = "", ...props }: ApertureProps & { className?: string }) {
-  return <div aria-hidden className={`relative ${className}`} data-testid="aperture" data-state={props.state} data-charge={props.charge ?? 0}><Drawing {...props} /></div>;
+export function Aperture({ className = "", pulse = 0, ...props }: GateProps) {
+  const shot = useFire(props.state === "open", pulse, useFlat().still);
+  return (
+    <div aria-hidden className={`relative ${className}`} data-testid="aperture" data-state={props.state} data-stage={shot?.stage} data-charge={props.charge ?? 0} data-warm={props.warm || undefined}>
+      <Drawing {...props} shot={shot} />
+    </div>
+  );
 }

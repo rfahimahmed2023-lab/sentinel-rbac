@@ -82,7 +82,7 @@ describe("the overview on arrival", () => {
   it("checks the chain by itself, once, and never says that it was not checked", async () => {
     const server = fakeApi();
     const { release } = hold(server, "/verify");
-    const { user } = await open("/");
+    const { user } = await open("/overview");
     const hero = within(await screen.findByRole("region", { name: "Chain integrity" }));
     expect(await hero.findByRole("heading", { name: "Checking every event" })).toBeTruthy();
     expect(gate().dataset.state).toBe("checking");
@@ -105,7 +105,7 @@ describe("the overview on arrival", () => {
     const valid = { valid: true, verifiedCount: 3, headHash: "a", anchor: { status: "matched", sequence: 3, anchoredAt: "2026-12-20T10:00:00Z" } };
     server.events.unshift(event(4, { action: "audit.chain_verified", changes: valid }));
     server.on("POST /audit-events/verify", () => refusal(429, "too_many_requests", "Too many checks."));
-    const { user } = await open("/");
+    const { user } = await open("/overview");
     expect(await screen.findByRole("heading", { name: "Chain verified" })).toBeTruthy();
     expect(screen.queryByText("Too many checks.")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Re-verify Chain" }));
@@ -114,7 +114,7 @@ describe("the overview on arrival", () => {
 
   it("offers a Member only what the role allows, and asks the audit log for nothing", async () => {
     const server = fakeApi({ role: "member" });
-    await open("/");
+    await open("/overview");
     const strip = within(await screen.findByRole("region", { name: "Live security" }));
     expect(strip.getByRole("link", { name: /Inspect RBAC Policy/ }).getAttribute("href")).toBe("/rbac");
     expect(strip.getAllByRole("button").map((card) => card.textContent)).toEqual([expect.stringContaining("Test Step-Up Auth")]);
@@ -126,7 +126,7 @@ describe("the overview on arrival", () => {
     server.on("POST /audit-events/anchor", () => ({ body: { sequence: 4 } }));
     let anchored = false;
     server.on("POST /audit-events/verify", () => (anchored ? undefined : (anchored = true, { body: { valid: true, verifiedCount: 3, headHash: "a", anchor: { status: "none" } } })));
-    const { user } = await open("/");
+    const { user } = await open("/overview");
     await screen.findByRole("heading", { name: "Verified, not anchored" });
     await user.click(screen.getByRole("button", { name: /^Anchor Chain Head/ }));
     expect(await screen.findByText("Anchored at event 4")).toBeTruthy();
@@ -138,7 +138,7 @@ describe("the overview on arrival", () => {
 
   it("tests step-up with the real prompt, and the countdown starts in the top bar", async () => {
     const server = fakeApi();
-    const { user } = await open("/");
+    const { user } = await open("/overview");
     const card = await screen.findByRole("button", { name: /^Test Step-Up Auth/ });
     await user.click(card);
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));

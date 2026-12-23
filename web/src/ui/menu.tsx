@@ -32,7 +32,7 @@ export function Menu({ label, trigger, triggerClass, items, footer, align = "rig
   const item = ({ label, onSelect, danger, current, key }: MenuItem, index: number) => (
     <button key={key ?? index} type="button" role="menuitem" tabIndex={-1} aria-current={current || undefined}
       onClick={() => { setOpen(false); button.current?.focus(); onSelect(); }}
-      className={`control flex w-full items-center gap-2 rounded-control px-2.5 text-left text-cell hover:bg-hover focus-visible:bg-hover ${danger ? "text-threat" : ""}`}>
+      className={`control flex w-full items-center gap-2 rounded-control px-3 text-left text-cell hover:bg-hover focus-visible:bg-hover ${danger ? "text-threat" : ""}`}>
       {label}
     </button>
   );
@@ -44,7 +44,7 @@ export function Menu({ label, trigger, triggerClass, items, footer, align = "rig
       </button>
       {open && (
         <div role="menu" aria-label={label}
-          className={`dialog-in absolute z-30 max-h-[60dvh] w-max min-w-[200px] max-w-[280px] overflow-y-auto rounded-card border border-line bg-panel p-1 shadow-float ${align === "right" ? "right-0" : "left-0"} ${up ? "bottom-full mb-1" : "top-full mt-1"}`}>
+          className={`dialog-in absolute z-30 max-h-[60dvh] w-max min-w-[220px] max-w-[320px] overflow-y-auto rounded-card border border-line bg-panel p-1.5 shadow-float ${align === "right" ? "right-0" : "left-0"} ${up ? "bottom-full mb-1" : "top-full mt-1"}`}>
           {items.map(item)}
           {footer && <div className="mt-1 border-t border-line pt-1">{item(footer, -1)}</div>}
         </div>

@@ -25,7 +25,7 @@ describe("tokens", () => {
 
   it("come back after a reload through the cookie, without asking for the password", async () => {
     const server = fakeApi();
-    await open("/members");
+    await open("/team");
     expect(await screen.findByRole("heading", { name: "Team & Members" })).toBeTruthy();
     const [refresh] = server.sent("POST", "/refresh");
     expect(refresh!.init).toMatchObject({ credentials: "include", keepalive: true });
@@ -56,7 +56,7 @@ describe("tokens", () => {
 
   it("are dropped when the session ends, and the person lands on the sign-in page", async () => {
     const server = fakeApi();
-    const { api } = await open("/members");
+    const { api } = await open("/team");
     await screen.findByText("Max Member");
     server.endSession();
     await expect(api.call("/v1/auth/me")).rejects.toMatchObject({ code: "not_signed_in" });
@@ -67,7 +67,7 @@ describe("tokens", () => {
 
   it("survive a lost connection", async () => {
     fakeApi();
-    const { api } = await open("/members");
+    const { api } = await open("/team");
     const working = fetch;
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
     await expect(api.call("/v1/auth/me")).rejects.toEqual(unreachable());
@@ -80,7 +80,7 @@ describe("tokens", () => {
 describe("signing in", () => {
   it("returns to the page that was asked for", async () => {
     fakeApi({ signedIn: false });
-    const { user } = await open("/members");
+    const { user } = await open("/team");
     await user.type(await screen.findByLabelText("Email"), "me@example.com");
     await user.type(screen.getByLabelText("Password"), PASSWORD);
     await user.keyboard("{Enter}");
@@ -136,7 +136,7 @@ describe("signing in", () => {
 
 it("switches company with a token for the new one, and forgets the password check", async () => {
   const server = fakeApi();
-  const { user, api } = await open("/members");
+  const { user, api } = await open("/team");
   await screen.findByText("Max Member");
   await api.confirmPassword(PASSWORD);
   expect(api.getState().steppedUpUntil).not.toBeNull();
