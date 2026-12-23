@@ -83,9 +83,10 @@ export async function runPlatformBiometric(options: BiometricChallenge): Promise
           { alg: -257, type: "public-key" },
         ],
         authenticatorSelection: {
-          // "preferred" allows synced passkeys (iCloud Keychain / Google Password Manager) so enrolling
-          // once on Mac Touch ID also unlocks automatically with iPhone Face ID on the same Apple Account.
-          residentKey: "preferred",
+          // "required" (+ requireResidentKey: true) guarantees a true discoverable synced passkey
+          // in Apple Passwords / iCloud Keychain & Google Password Manager across Mac and iPhone.
+          residentKey: "required",
+          requireResidentKey: true,
           userVerification: "required",
         },
         attestation: "none",
