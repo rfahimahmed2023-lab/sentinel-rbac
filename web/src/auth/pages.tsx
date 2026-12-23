@@ -1,8 +1,10 @@
-import { Building2, Compass, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { Building2, Compass, Fingerprint, KeyRound, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import type { LoginMfaChallenge } from "../api/client";
 import { useApi, useMe, useSession } from "../api/context";
+import { biometricLabel, runPlatformBiometricAssertion } from "../lib/biometric";
 import { formatClock } from "../lib/format";
 import { usePageTitle } from "../lib/hooks";
 import { forgetLinkToken, linkToken } from "../lib/link-token";
@@ -34,7 +36,88 @@ export function LoginPage() {
   const { state } = useLocation() as { state: { from?: string; note?: string } | null };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const { onSubmit, submit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), { lockKey: email.trim().toLowerCase(), password, opens: true });
+  const [mfa, setMfa] = useState<LoginMfaChallenge | null>(null);
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaError, setMfaError] = useState<unknown>(null);
+  const label = biometricLabel();
+
+  const { onSubmit, submit, busy, error, lockedFor } = useAuthSubmit(async () => {
+    const challenge = await api.signIn({ email, password });
+    if (challenge?.mfaRequired) {
+      setMfa(challenge);
+      setUseRecovery(false);
+      setRecoveryCode("");
+      setMfaError(null);
+    }
+  }, { lockKey: email.trim().toLowerCase(), password, opens: true });
+
+  async function verifyMfa(event: React.FormEvent) {
+    event.preventDefault();
+    if (!mfa) return;
+    setMfaBusy(true);
+    setMfaError(null);
+    try {
+      if (useRecovery) {
+        await api.completeRecoveryLogin({ mfaToken: mfa.mfaToken, code: recoveryCode.trim() });
+      } else {
+        const proof = await runPlatformBiometricAssertion(mfa);
+        await api.completeBiometricLogin({ mfaToken: mfa.mfaToken, challengeId: mfa.challengeId, ...proof });
+      }
+    } catch (caught) {
+      setMfaError(caught);
+      setMfaBusy(false);
+    }
+  }
+
+  if (mfa) {
+    return (
+      <AuthCard
+        title="Verify your"
+        accent="Identity."
+        intro={useRecovery
+          ? "Enter one of your single-use emergency recovery codes to finish signing in."
+          : `Password verified. Confirm with ${label} on your registered device to finish signing in.`}
+      >
+        <form onSubmit={(e) => void verifyMfa(e)} className="space-y-4">
+          {useRecovery && (
+            <Field
+              label="Single-use recovery code"
+              icon={KeyRound}
+              placeholder="XXXX-XXXX-XXXX"
+              required
+              maxLength={32}
+              value={recoveryCode}
+              onChange={(e) => setRecoveryCode(e.target.value)}
+            />
+          )}
+          <ErrorNote error={mfaError} />
+          <Button type="submit" look="primary" className={WIDE} busy={mfaBusy} disabled={useRecovery && recoveryCode.trim().length < 8}>
+            {!mfaBusy && (useRecovery ? <KeyRound className="size-[18px]" aria-hidden /> : <Fingerprint className="size-[18px]" aria-hidden />)}
+            {useRecovery ? "Sign in with recovery code" : `Verify with ${label}`}
+          </Button>
+          <div className="flex flex-col items-center gap-2 text-center text-cell">
+            <button
+              type="button"
+              className="font-medium text-gold underline-offset-2 hover:underline"
+              onClick={() => { setUseRecovery((v) => !v); setMfaError(null); }}
+            >
+              {useRecovery ? `Use ${label} instead` : `Can’t use ${label} right now (cut finger / dark room)? Use a recovery code`}
+            </button>
+            <button
+              type="button"
+              className="text-muted hover:text-ink"
+              onClick={() => { setMfa(null); setMfaError(null); }}
+            >
+              Back to sign in
+            </button>
+          </div>
+        </form>
+      </AuthCard>
+    );
+  }
+
   return (
     <AuthCard title="Enter the" accent="Gate." intro={state?.note ?? "Sign in with your work email and password."}>
       <form onSubmit={onSubmit} className="space-y-4">

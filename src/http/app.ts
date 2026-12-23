@@ -38,6 +38,36 @@ const schemas = {
   switchOrganization: z.strictObject({ organizationId: z.uuid() }),
   changePassword: z.strictObject({ currentPassword: anyPassword, newPassword }),
   stepUp: z.strictObject({ password: anyPassword }),
+  biometricVerify: z.strictObject({
+    challengeId: z.uuid(),
+    credentialId: z.string().min(8).max(1024),
+    clientDataJSON: z.string().min(20).max(4096),
+    authenticatorData: z.string().min(20).max(8192),
+    signature: z.string().min(16).max(2048),
+  }),
+  biometricEnroll: z.strictObject({
+    challengeId: z.uuid(),
+    credentialId: z.string().min(8).max(1024),
+    publicKey: z.string().min(16).max(4096),
+    deviceName: shortText,
+    clientDataJSON: z.string().min(20).max(4096),
+    authenticatorData: z.string().min(20).max(8192),
+  }),
+  biometricRecover: z.strictObject({
+    code: z.string().min(6).max(64),
+  }),
+  loginBiometric: z.strictObject({
+    mfaToken: z.string().min(20).max(2048),
+    challengeId: z.uuid(),
+    credentialId: z.string().min(8).max(1024),
+    clientDataJSON: z.string().min(20).max(4096),
+    authenticatorData: z.string().min(20).max(8192),
+    signature: z.string().min(16).max(2048),
+  }),
+  loginRecovery: z.strictObject({
+    mfaToken: z.string().min(20).max(2048),
+    code: z.string().min(6).max(64),
+  }),
   acceptInvitation: z.strictObject({ token }),
   joinFromInvitation: z.strictObject({ token, name: shortText, password: newPassword }),
   createCompany: z.strictObject({ name: shortText }),
@@ -117,6 +147,11 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
         reason: "step_up_required", ...at,
       }));
     }
+    if (route.biometric && !(await auth.hasBiometric(claims, c.req.header("x-biometric-token") ?? ""))) {
+      return auth.deny(claims, info, new AccessDenied(403, "biometric_required", "Verify with your device biometrics (Touch ID, Face ID, or Fingerprint) to continue.", {
+        reason: "biometric_required", ...at,
+      }));
+    }
     c.set("company", { ...claims, organizationId });
     c.set("member", member);
     return route.handle(c);
@@ -145,7 +180,7 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
   app.use(cors({
     origin: (origin) => (origin === appOrigin ? origin : null), credentials: true, maxAge: 600,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowHeaders: ["Authorization", "Content-Type", "X-Step-Up-Token"],
+    allowHeaders: ["Authorization", "Content-Type", "X-Step-Up-Token", "X-Biometric-Token"],
     exposeHeaders: ["Retry-After", "X-Request-Id", "Content-Disposition", "X-Event-Count"],
   }));
   const upTo = (maxSize: number) => bodyLimit({
@@ -187,7 +222,15 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
       return c.json(checkEmail, 202);
     })
     .post("/verify-email", async (c) => sendTokens(c, await auth.verifyEmail(await body(c, schemas.verifyEmail), c.var.info)))
-    .post("/login", async (c) => sendTokens(c, await auth.login(await body(c, schemas.login), c.var.info)))
+    .post("/login", async (c) => {
+      const result = await auth.login(await body(c, schemas.login), c.var.info);
+      if ("mfaRequired" in result) return c.json(result, 200);
+      return sendTokens(c, result);
+    })
+    .post("/login/biometric", async (c) =>
+      sendTokens(c, await auth.completeBiometricLogin(await body(c, schemas.loginBiometric), c.var.info)))
+    .post("/login/recovery", async (c) =>
+      sendTokens(c, await auth.completeRecoveryLogin(await body(c, schemas.loginRecovery), c.var.info)))
     .post("/password/forgot", async (c) => {
       await auth.forgotPassword((await body(c, schemas.forgot)).email, c.var.info);
       return c.json(checkEmail, 202);
@@ -227,6 +270,69 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
     })
     .post("/step-up", signedIn, async (c) =>
       c.json(await auth.stepUp(c.var.claims, (await body(c, schemas.stepUp)).password, c.var.info)))
+    .post("/biometric/challenge", signedIn, async (c) => {
+      if (!(await auth.hasSteppedUp(c.var.claims, c.req.header("x-step-up-token") ?? ""))) {
+        throw new AccessDenied(403, "step_up_required", "Confirm your password first before biometric verification.", { reason: "step_up_required" });
+      }
+      return c.json(await auth.biometricChallenge(c.var.claims, "verify"));
+    })
+    .post("/biometric/verify", signedIn, async (c) => {
+      if (!(await auth.hasSteppedUp(c.var.claims, c.req.header("x-step-up-token") ?? ""))) {
+        throw new AccessDenied(403, "step_up_required", "Confirm your password first before biometric verification.", { reason: "step_up_required" });
+      }
+      return c.json(await auth.verifyBiometric(c.var.claims, await body(c, schemas.biometricVerify), c.var.info));
+    })
+    .post("/biometric/recover", signedIn, async (c) => {
+      if (!(await auth.hasSteppedUp(c.var.claims, c.req.header("x-step-up-token") ?? ""))) {
+        throw new AccessDenied(403, "step_up_required", "Confirm your password first before using a recovery code.", { reason: "step_up_required" });
+      }
+      const { code } = await body(c, schemas.biometricRecover);
+      return c.json(await auth.verifyRecoveryCode(c.var.claims, code, c.var.info));
+    })
+    .get("/recovery-codes", signedIn, async (c) => c.json(await auth.recoveryCodeSummary(c.var.claims)))
+    .post("/recovery-codes/regenerate", signedIn, async (c) => {
+      if (!(await auth.hasSteppedUp(c.var.claims, c.req.header("x-step-up-token") ?? ""))) {
+        throw new AccessDenied(403, "step_up_required", "Confirm your password before regenerating recovery codes.", { reason: "step_up_required" });
+      }
+      if (await auth.hasEnrolledBiometrics(c.var.claims.userId)
+        && !(await auth.hasBiometric(c.var.claims, c.req.header("x-biometric-token") ?? ""))) {
+        throw new AccessDenied(403, "biometric_required", "Verify with your device biometrics or an existing recovery code before regenerating codes.", { reason: "biometric_required" });
+      }
+      return c.json(await auth.regenerateRecoveryCodes(c.var.claims, c.var.info));
+    })
+    .get("/biometrics", signedIn, async (c) => c.json({ biometrics: await auth.listBiometrics(c.var.claims) }))
+    .post("/biometrics/challenge", signedIn, async (c) => {
+      if (!(await auth.hasSteppedUp(c.var.claims, c.req.header("x-step-up-token") ?? ""))) {
+        throw new AccessDenied(403, "step_up_required", "Confirm your password before registering a biometric device.", { reason: "step_up_required" });
+      }
+      if (await auth.hasEnrolledBiometrics(c.var.claims.userId)
+        && !(await auth.hasBiometric(c.var.claims, c.req.header("x-biometric-token") ?? ""))) {
+        throw new AccessDenied(403, "biometric_required", "Verify with an existing biometric device or recovery code before adding another device.", { reason: "biometric_required" });
+      }
+      return c.json(await auth.biometricChallenge(c.var.claims, "enroll"));
+    })
+    .post("/biometrics/enroll", signedIn, async (c) => {
+      if (!(await auth.hasSteppedUp(c.var.claims, c.req.header("x-step-up-token") ?? ""))) {
+        throw new AccessDenied(403, "step_up_required", "Confirm your password before registering a biometric device.", { reason: "step_up_required" });
+      }
+      if (await auth.hasEnrolledBiometrics(c.var.claims.userId)
+        && !(await auth.hasBiometric(c.var.claims, c.req.header("x-biometric-token") ?? ""))) {
+        throw new AccessDenied(403, "biometric_required", "Verify with an existing biometric device or recovery code before adding another device.", { reason: "biometric_required" });
+      }
+      return c.json(await auth.enrollBiometric(c.var.claims, await body(c, schemas.biometricEnroll), c.var.info), 201);
+    })
+    .delete("/biometrics/:id", signedIn, async (c) => {
+      if (!(await auth.hasSteppedUp(c.var.claims, c.req.header("x-step-up-token") ?? ""))) {
+        throw new AccessDenied(403, "step_up_required", "Confirm your password before removing a biometric device.", { reason: "step_up_required" });
+      }
+      if (!(await auth.hasBiometric(c.var.claims, c.req.header("x-biometric-token") ?? ""))) {
+        throw new AccessDenied(403, "biometric_required", "Verify with your device biometrics or a recovery code before removing a saved device.", { reason: "biometric_required" });
+      }
+      const id = z.uuid().safeParse(c.req.param("id"));
+      if (!id.success) throw notFound();
+      await auth.removeBiometric(c.var.claims, id.data, c.var.info);
+      return c.body(null, 204);
+    })
     .post("/invitations/accept", signedIn, async (c) => {
       const { token } = await body(c, schemas.acceptInvitation);
       return c.json(await orgs.acceptInvitation(c.var.claims, token, c.var.info));

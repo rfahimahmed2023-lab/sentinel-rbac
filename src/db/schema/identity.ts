@@ -139,3 +139,60 @@ export const rateLimits = pgTable("rate_limits", {
   count: integer("count").notNull(),
   resetsAt: timestamptz("resets_at").notNull(),
 });
+
+/**
+ * Registered WebAuthn platform biometric public keys (Touch ID, Face ID, Fingerprint, Windows Hello).
+ * Raw biometric scans never leave the device hardware enclave.
+ */
+export const userBiometrics = pgTable(
+  "user_biometrics",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    credentialId: text("credential_id").notNull(),
+    publicKey: text("public_key").notNull(),
+    signCount: integer("sign_count").notNull().default(0),
+    deviceName: text("device_name").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamptz("last_used_at"),
+  },
+  (t) => [
+    unique("user_biometrics_credential_id_key").on(t.credentialId),
+    index("user_biometrics_user_idx").on(t.userId),
+  ],
+);
+
+/** Single-use Argon2id-hashed recovery codes for cut-finger / dark-room / lost-device fallbacks. */
+export const userRecoveryCodes = pgTable(
+  "user_recovery_codes",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    createdAt: createdAt(),
+    usedAt: timestamptz("used_at"),
+  },
+  (t) => [
+    index("user_recovery_codes_user_idx").on(t.userId),
+  ],
+);
+
+/** Single-use WebAuthn challenges — atomically consumed on verify to make replay attacks impossible. */
+export const biometricChallenges = pgTable(
+  "biometric_challenges",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "set null" }),
+    purpose: text("purpose").notNull(),
+    challenge: text("challenge").notNull(),
+    rpId: text("rp_id").notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    usedAt: timestamptz("used_at"),
+  },
+  (t) => [
+    index("biometric_challenges_user_idx").on(t.userId),
+  ],
+);

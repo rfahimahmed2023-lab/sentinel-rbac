@@ -10,7 +10,7 @@ import { audit, auditedTransaction, type RequestInfo } from "../auth/trail.js";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
 import type { Permission } from "../db/permissions.js";
 import {
-  invitations, membershipRoles, memberships, organizations, rolePermissions, roles, users,
+  invitations, membershipRoles, memberships, organizations, rolePermissions, roles, userBiometrics, users,
 } from "../db/schema/index.js";
 import { createOutbox, type Mailer } from "../mail.js";
 import { invitationEmail } from "../mail/template.js";
@@ -190,6 +190,44 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
       return company!;
     }),
 
+    /** Permanently closes a company while preserving its immutable audit log and anchors. */
+    close: (claims: CompanyClaims, confirm: string, info: RequestInfo) =>
+      change(claims, info, "org.manage", async (tx, actor) => {
+        const { organizationId, userId } = claims;
+        if (!actor.isOwner) throw forbidden({ reason: "not_an_owner" });
+        const [company] = await tx.select({ id: organizations.id, name: organizations.name, slug: organizations.slug })
+          .from(organizations).where(eq(organizations.id, organizationId));
+        const typed = confirm.trim();
+        if (!company || (typed !== company.name && typed !== company.slug)) {
+          throw new AppError(400, "confirmation_mismatch", "Type the exact company name or slug to confirm closing it.");
+        }
+        await tx.update(organizations).set({ status: "closed" }).where(eq(organizations.id, organizationId));
+        const cancelled = await tx.update(invitations).set({ cancelledAt: new Date() })
+          .where(and(eq(invitations.organizationId, organizationId), isOpen)).returning({ id: invitations.id });
+        const memberRows = await tx.select({ userId: memberships.userId }).from(memberships)
+          .where(eq(memberships.organizationId, organizationId));
+        let sessionsRevoked = 0;
+        for (const member of memberRows) {
+          sessionsRevoked += await revokeCompanySessions(tx, member.userId, organizationId, "organization_closed");
+        }
+        await audit(tx, info, organizationId, userId, {
+          action: "org.closed", outcome: "success", severity: "critical", sessionId: claims.sessionId,
+          targetType: "organization", targetId: organizationId,
+          changes: {
+            name: company.name,
+            slug: company.slug,
+            invitations_cancelled: cancelled.length,
+            sessions_revoked: sessionsRevoked,
+          },
+        });
+        return {
+          id: organizationId,
+          status: "closed" as const,
+          invitationsCancelled: cancelled.length,
+          sessionsRevoked,
+        };
+      }),
+
     /** The current Owner becomes an Admin. */
     transferOwnership: (claims: CompanyClaims, membershipId: string, info: RequestInfo) =>
       change(claims, info, "org.manage", async (tx, actor) => {
@@ -203,13 +241,12 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
         const system = await tx.select({ id: roles.id, systemRole: roles.systemRole }).from(roles)
           .where(inArray(roles.systemRole, ["owner", "admin"]));
         const roleId = (name: string) => system.find((role) => role.systemRole === name)!.id;
+        await tx.delete(membershipRoles).where(eq(membershipRoles.membershipId, actor.membershipId));
+        await tx.delete(membershipRoles).where(eq(membershipRoles.membershipId, membershipId));
         await tx.insert(membershipRoles).values([
           { organizationId, membershipId, roleId: roleId("owner"), grantedBy: userId },
           { organizationId, membershipId: actor.membershipId, roleId: roleId("admin"), grantedBy: userId },
-        ]).onConflictDoNothing();
-        await tx.delete(membershipRoles).where(and(
-          eq(membershipRoles.membershipId, actor.membershipId), eq(membershipRoles.roleId, roleId("owner")),
-        ));
+        ]);
         const invitationsCancelled = await cancelInvitationsFrom(tx, userId);
         await audit(tx, info, organizationId, userId, {
           action: "org.ownership_transferred", outcome: "success", severity: "warning", sessionId: claims.sessionId,
@@ -243,6 +280,9 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
 
     setRoles: (claims: CompanyClaims, membershipId: string, roleIds: string[], info: RequestInfo) =>
       change(claims, info, "roles.assign", async (tx, actor) => {
+        if (roleIds.length !== 1) {
+          throw new AppError(400, "single_role_only", "Each person can hold only one role per company.");
+        }
         const { organizationId, userId } = claims;
         const target = await targetOf(tx, actor, membershipId);
         const to = await grantable(tx, actor, roleIds);
@@ -286,6 +326,34 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
           targetType: "membership", targetId: membershipId,
           changes: { user_id: target.userId, roles: target.roleNames.sort(), ...effects },
         });
+      }),
+
+    /**
+     * Tier-4 recovery for locked-out employees (e.g., lost phone + injured finger).
+     * Owner-only; requires Owner password step-up + Owner biometric verification at the route layer.
+     */
+    resetMemberBiometrics: (claims: CompanyClaims, membershipId: string, info: RequestInfo) =>
+      change(claims, info, "members.update", async (tx, actor) => {
+        if (!actor.isOwner) throw forbidden({ reason: "not_an_owner" });
+        const target = await targetOf(tx, actor, membershipId);
+        const removed = await tx.delete(userBiometrics)
+          .where(eq(userBiometrics.userId, target.userId))
+          .returning({ id: userBiometrics.id });
+        const sessionsRevoked = await revokeCompanySessions(tx, target.userId, claims.organizationId, "biometrics_reset");
+        await audit(tx, info, claims.organizationId, claims.userId, {
+          action: "members.biometrics_reset",
+          outcome: "success",
+          severity: "warning",
+          sessionId: claims.sessionId,
+          targetType: "membership",
+          targetId: membershipId,
+          changes: {
+            user_id: target.userId,
+            devices_removed: removed.length,
+            sessions_revoked: sessionsRevoked,
+          },
+        });
+        return { devicesRemoved: removed.length, sessionsRevoked };
       }),
 
     listRoles: (claims: CompanyClaims) => read(claims, (tx) =>

@@ -19,6 +19,8 @@ export interface CompanyRoute {
   permission: Permission | "any member";
   /** Needs a password check from the last five minutes. */
   stepUp?: true;
+  /** Needs a fresh device biometric (Touch ID / Face ID / Fingerprint) verification. */
+  biometric?: true;
   /** Open to the shared demo accounts although it is not a GET. It must change nothing but the audit log. */
   demo?: true;
   handle: (c: Context<AppEnv>) => Promise<Response>;
@@ -48,9 +50,10 @@ const schemas = {
   }).refine(inOrder, orderError),
   auditExport: z.strictObject({ ...auditFilters, format: z.enum(["json", "csv"]) }).refine(inOrder, orderError),
   company: z.strictObject({ name: shortText }),
+  closeCompany: z.strictObject({ confirm: shortText }),
   transfer: z.strictObject({ membershipId: z.uuid() }),
   roles: z.strictObject({
-    roleIds: z.array(z.uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length, "Each role only once"),
+    roleIds: z.array(z.uuid()).length(1, "Each person can hold only one role per company."),
   }),
   status: z.strictObject({ status: z.enum(["active", "suspended"]) }),
   invitation: z.strictObject({ email, roleId: z.uuid() }),
@@ -75,7 +78,9 @@ export function companyRoutes(orgs: OrganizationService, audit: AuditService): C
       handle: async (c) => c.json(await orgs.get(c.var.company)) },
     { method: "PATCH", path: "/", permission: "org.manage",
       handle: async (c) => c.json(await orgs.rename(c.var.company, (await body(c, schemas.company)).name, c.var.info)) },
-    { method: "POST", path: "/transfer-ownership", permission: "org.manage", stepUp: true,
+    { method: "DELETE", path: "/", permission: "org.manage", stepUp: true, biometric: true,
+      handle: async (c) => c.json(await orgs.close(c.var.company, (await body(c, schemas.closeCompany)).confirm, c.var.info)) },
+    { method: "POST", path: "/transfer-ownership", permission: "org.manage", stepUp: true, biometric: true,
       handle: async (c) => {
         const { membershipId } = await body(c, schemas.transfer);
         await orgs.transferOwnership(c.var.company, membershipId, c.var.info);
@@ -102,6 +107,8 @@ export function companyRoutes(orgs: OrganizationService, audit: AuditService): C
         await orgs.remove(c.var.company, id(c, "id"), c.var.info);
         return done(c);
       } },
+    { method: "POST", path: "/members/:id/reset-biometrics", permission: "members.update", stepUp: true, biometric: true,
+      handle: async (c) => c.json(await orgs.resetMemberBiometrics(c.var.company, id(c, "id"), c.var.info)) },
 
     { method: "GET", path: "/roles", permission: "roles.read",
       handle: async (c) => c.json({ roles: await orgs.listRoles(c.var.company) }) },

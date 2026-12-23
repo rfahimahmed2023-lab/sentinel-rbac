@@ -2,22 +2,24 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
-import { sessions, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
+import { biometricChallenges, sessions, userBiometrics, userRecoveryCodes, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
 import { isDemoEmail, maskVisitor } from "../demo-access.js";
 import { createOutbox, type Mailer } from "../mail.js";
 import { confirmationEmail, passwordResetEmail } from "../mail/template.js";
 import { findMember, type Member } from "../orgs/access.js";
 import { createCompany } from "../orgs/create-company.js";
 import {
-  ACCESS_TOKEN_LIFETIME_SECONDS, type AccessClaims, signAccessToken, signStepUpToken, STEP_UP_LIFETIME_SECONDS,
-  verifyAccessToken, verifyStepUpToken,
+  ACCESS_TOKEN_LIFETIME_SECONDS, type AccessClaims, BIOMETRIC_LIFETIME_SECONDS, signAccessToken,
+  signBiometricToken, signMfaPendingToken, signStepUpToken, STEP_UP_LIFETIME_SECONDS,
+  verifyAccessToken, verifyBiometricToken, verifyMfaPendingToken, verifyStepUpToken,
 } from "./access-token.js";
 import { type AccessDenied, AppError, hidden, invalidCredentials, invalidLink, notFound, notSignedIn } from "./errors.js";
 import type { LeakCheck } from "./leaked-passwords.js";
-import { hashNewPassword, verifyPassword } from "./password.js";
+import { hashNewPassword, hashPassword, verifyPassword } from "./password.js";
 import { findSession, hashToken, revokeAllSessions, revokeSession, rotateRefreshToken, startSession } from "./sessions.js";
 import { beginAttempt, finishAttempt, limitRate, limitRateByIp } from "./throttle.js";
 import { audit, auditedTransaction, auditEverywhere, companiesOf, recordDenial, type RequestInfo } from "./trail.js";
+import { generateRecoveryCodes, normalizeRecoveryCode, verifyWebAuthnAssertion, verifyWebAuthnEnrollment } from "./webauthn.js";
 
 const HOUR = 60 * 60;
 const RESET_LINK_SECONDS = 5 * 60;
@@ -31,6 +33,17 @@ export interface SignedIn {
   demo?: true;
   /** For the HttpOnly cookie. Never put it in a response body. */
   refreshToken: string;
+}
+
+export interface LoginChallenge {
+  mfaRequired: true;
+  mfaToken: string;
+  challengeId: string;
+  challenge: string;
+  rpId: string;
+  rpName: string;
+  user: { id: string; name: string; displayName: string };
+  allowCredentials: string[];
 }
 
 export interface AuthDependencies {
@@ -127,9 +140,31 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
   // ---------------------------------------------------------------- Sign-in
 
   /** Shared by plain sign-in and by the email confirmation link, so both get the same protection. */
+  async function issueUserSession(
+    tx: Transaction, userId: string, info: RequestInfo, verificationToken?: string,
+  ): Promise<SignedIn> {
+    const [previous] = await tx.select({ organizationId: sessions.activeOrganizationId }).from(sessions)
+      .where(eq(sessions.userId, userId)).orderBy(desc(sessions.createdAt)).limit(1);
+    const companies = await companiesOf(tx, userId);
+    const company = companies.find((c) => c.id === previous?.organizationId) ?? companies[0];
+    const organizationId = company?.id ?? null;
+
+    const { sessionId, refreshToken } = await startSession(tx, {
+      userId, activeOrganizationId: organizationId, ip: info.masked ? null : info.ip, userAgent: info.userAgent,
+    });
+    if (verificationToken) {
+      await audit(tx, info, organizationId, userId, { action: "auth.email_verified", outcome: "success", sessionId });
+    }
+    await audit(tx, info, organizationId, userId, { action: "auth.login_succeeded", outcome: "success", sessionId });
+    const accessToken = await newAccessToken({ userId, sessionId, organizationId });
+    return {
+      accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, refreshToken, ...(info.masked && { demo: true }),
+    };
+  }
+
   async function signIn(
     credentials: { email: string; password: string }, request: RequestInfo, verificationToken?: string,
-  ): Promise<SignedIn> {
+  ): Promise<SignedIn | LoginChallenge> {
     const { email, password } = credentials;
     const info = seenAs(email, request);
     const attempt = await beginAttempt(db, { email, ip: info.ip, userAgent: info.userAgent }, { neverLock: isDemo(email) });
@@ -174,23 +209,41 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
       }
       await finishAttempt(tx, attempt.attemptId, null);
 
-      const [previous] = await tx.select({ organizationId: sessions.activeOrganizationId }).from(sessions)
-        .where(eq(sessions.userId, user.id)).orderBy(desc(sessions.createdAt)).limit(1);
-      const companies = await companiesOf(tx, user.id);
-      const company = companies.find((c) => c.id === previous?.organizationId) ?? companies[0];
-      const organizationId = company?.id ?? null;
-
-      const { sessionId, refreshToken } = await startSession(tx, {
-        userId: user.id, activeOrganizationId: organizationId, ip: info.masked ? null : info.ip, userAgent: info.userAgent,
-      });
-      if (verificationToken) {
-        await audit(tx, info, organizationId, user.id, { action: "auth.email_verified", outcome: "success", sessionId });
+      // If this user has enrolled biometrics (and is not a shared demo account), require hardware
+      // biometric assertion (or single-use recovery code) BEFORE issuing any session or tokens.
+      if (!verificationToken && !isDemo(email)) {
+        const enrolled = await tx.select({ credentialId: userBiometrics.credentialId })
+          .from(userBiometrics)
+          .where(eq(userBiometrics.userId, user.id));
+        if (enrolled.length > 0) {
+          const rpId = new URL(appOrigin).hostname;
+          const challenge = randomBytes(32).toString("base64url");
+          const [created] = await tx.insert(biometricChallenges)
+            .values({
+              userId: user.id,
+              sessionId: null,
+              organizationId: null,
+              purpose: "login",
+              challenge,
+              rpId,
+              expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+            })
+            .returning({ id: biometricChallenges.id });
+          const mfaToken = await signMfaPendingToken(jwtKey, user.id);
+          return {
+            mfaRequired: true as const,
+            mfaToken,
+            challengeId: created!.id,
+            challenge,
+            rpId,
+            rpName: "Heimdall",
+            user: { id: user.id, name: user.email, displayName: user.name },
+            allowCredentials: enrolled.map((row) => row.credentialId),
+          };
+        }
       }
-      await audit(tx, info, organizationId, user.id, { action: "auth.login_succeeded", outcome: "success", sessionId });
-      const accessToken = await newAccessToken({ userId: user.id, sessionId, organizationId });
-      return {
-        accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, refreshToken, ...(info.masked && { demo: true }),
-      };
+
+      return issueUserSession(tx, user.id, info, verificationToken);
     });
   }
 
@@ -240,11 +293,146 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
           .innerJoin(users, eq(users.id, userTokens.userId))
           .where(usableLink(input.token, "email_verification"));
         if (!found) throw invalidLink();
-        return signIn({ email: found.email, password: input.password }, info, input.token);
+        return signIn({ email: found.email, password: input.password }, info, input.token) as Promise<SignedIn>;
       }),
 
-    login: (input: { email: string; password: string }, info: RequestInfo): Promise<SignedIn> =>
+    login: (input: { email: string; password: string }, info: RequestInfo): Promise<SignedIn | LoginChallenge> =>
       evenTiming(() => signIn(input, info)),
+
+    /** Completes sign-in with a cryptographic WebAuthn assertion after password passed. */
+    async completeBiometricLogin(
+      input: {
+        mfaToken: string;
+        challengeId: string;
+        credentialId: string;
+        clientDataJSON: string;
+        authenticatorData: string;
+        signature: string;
+      },
+      info: RequestInfo,
+    ): Promise<SignedIn> {
+      const userId = await verifyMfaPendingToken(jwtKey, input.mfaToken);
+      if (!userId) throw new AppError(403, "biometric_failed", "Sign-in verification expired. Sign in again.");
+      const [user] = await db.select({ id: users.id, status: users.status }).from(users).where(eq(users.id, userId));
+      if (!user || user.status !== "active") throw invalidCredentials();
+
+      const [consumed] = await db.update(biometricChallenges)
+        .set({ usedAt: new Date() })
+        .where(and(
+          eq(biometricChallenges.id, input.challengeId),
+          eq(biometricChallenges.userId, userId),
+          eq(biometricChallenges.purpose, "login"),
+          isNull(biometricChallenges.usedAt),
+          gt(biometricChallenges.expiresAt, new Date()),
+        ))
+        .returning();
+      if (!consumed) {
+        throw new AppError(403, "biometric_failed", "Biometric sign-in challenge expired or already used. Sign in again.");
+      }
+
+      const [stored] = await db.select()
+        .from(userBiometrics)
+        .where(and(eq(userBiometrics.userId, userId), eq(userBiometrics.credentialId, input.credentialId)));
+      if (!stored) {
+        throw new AppError(403, "biometric_failed", "This biometric device is not registered to your account.");
+      }
+
+      let newSignCount: number;
+      try {
+        ({ newSignCount } = verifyWebAuthnAssertion({
+          clientDataJSON: input.clientDataJSON,
+          authenticatorData: input.authenticatorData,
+          signature: input.signature,
+          publicKey: stored.publicKey,
+          previousSignCount: stored.signCount,
+          expectedChallenge: consumed.challenge,
+          expectedOrigin: appOrigin,
+          expectedRpId: consumed.rpId,
+        }));
+      } catch (err) {
+        if (err instanceof AppError && err.code === "biometric_clone_suspected") {
+          await db.transaction((tx) => auditEverywhere(tx, info, userId, stored.id, {
+            action: "auth.biometric_clone_suspected",
+            outcome: "denied",
+            severity: "critical",
+            changes: { device: stored.deviceName, previous_sign_count: stored.signCount },
+          }));
+        }
+        throw err;
+      }
+
+      return db.transaction(async (tx) => {
+        await tx.update(userBiometrics)
+          .set({ signCount: newSignCount, lastUsedAt: new Date() })
+          .where(eq(userBiometrics.id, stored.id));
+        const signedIn = await issueUserSession(tx, userId, info);
+        await audit(tx, info, signedIn.organizationId, userId, {
+          action: "auth.biometric_verified",
+          outcome: "success",
+          changes: { device: stored.deviceName, ceremony: "login" },
+        });
+        return signedIn;
+      });
+    },
+
+    /** Completes sign-in with a single-use Argon2id recovery code when biometrics fail (cut finger / dark room). */
+    async completeRecoveryLogin(input: { mfaToken: string; code: string }, info: RequestInfo): Promise<SignedIn> {
+      const userId = await verifyMfaPendingToken(jwtKey, input.mfaToken);
+      if (!userId) throw new AppError(403, "invalid_recovery_code", "Sign-in verification expired. Sign in again.");
+      await limitRate(db, `recovery:${userId}`, 5, HOUR);
+      const [user] = await db.select({ id: users.id, status: users.status }).from(users).where(eq(users.id, userId));
+      if (!user || user.status !== "active") throw invalidCredentials();
+
+      const normalized = normalizeRecoveryCode(input.code);
+      if (normalized.length < 8) {
+        throw new AppError(403, "invalid_recovery_code", "That recovery code is invalid or has already been used.");
+      }
+      const unused = await db.select({ id: userRecoveryCodes.id, codeHash: userRecoveryCodes.codeHash })
+        .from(userRecoveryCodes)
+        .where(and(eq(userRecoveryCodes.userId, userId), isNull(userRecoveryCodes.usedAt)));
+      let matchedId: string | null = null;
+      for (const row of unused) {
+        if (await verifyPassword(row.codeHash, normalized)) {
+          matchedId = row.id;
+          break;
+        }
+      }
+      if (!matchedId) {
+        await db.transaction((tx) => auditEverywhere(tx, info, userId, null, {
+          action: "auth.recovery_code_failed",
+          outcome: "failure",
+          severity: "warning",
+        }));
+        throw new AppError(403, "invalid_recovery_code", "That recovery code is invalid or has already been used.");
+      }
+      const signedIn = await db.transaction(async (tx) => {
+        const [burned] = await tx.update(userRecoveryCodes)
+          .set({ usedAt: new Date() })
+          .where(and(eq(userRecoveryCodes.id, matchedId), isNull(userRecoveryCodes.usedAt)))
+          .returning({ id: userRecoveryCodes.id });
+        if (!burned) return null;
+        await auditEverywhere(tx, info, userId, burned.id, {
+          action: "auth.recovery_code_used",
+          outcome: "success",
+          severity: "critical",
+          changes: { remaining_codes: unused.length - 1, ceremony: "login" },
+        });
+        return issueUserSession(tx, userId, info);
+      });
+      if (!signedIn) {
+        throw new AppError(403, "invalid_recovery_code", "That recovery code is invalid or has already been used.");
+      }
+      return signedIn;
+    },
+
+    /** True if the user already has at least one enrolled biometric device. */
+    async hasEnrolledBiometrics(userId: string): Promise<boolean> {
+      const rows = await db.select({ id: userBiometrics.id })
+        .from(userBiometrics)
+        .where(eq(userBiometrics.userId, userId))
+        .limit(1);
+      return rows.length > 0;
+    },
 
     // -------------------------------------------------------------- Password reset
 
@@ -256,12 +444,17 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
       const [user] = await db.select().from(users).where(and(eq(users.email, email), eq(users.status, "active")));
       const token = await db.transaction(async (tx) => {
         const event = { action: "auth.password_reset_requested", outcome: user ? "success" : "failure" } as const;
-        if (!user) return void (await audit(tx, info, null, null, event));
+        if (!user) {
+          await audit(tx, info, null, null, event);
+          return null;
+        }
         const issued = await issueLinkToken(tx, user.id, "password_reset", RESET_LINK_SECONDS);
         await auditEverywhere(tx, info, user.id, null, event);
         return issued;
       });
-      if (!token) return;
+      if (!token) {
+        throw new AppError(404, "account_not_found", "No active account was found for this email address.");
+      }
       send({ to: email, ...passwordResetEmail(link("reset-password", token)) });
     }),
 
@@ -448,6 +641,340 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
       const proof = await verifyStepUpToken(jwtKey, stepUpToken);
       return proof?.userId === claims.userId && proof.sessionId === claims.sessionId
         && proof.organizationId === claims.organizationId;
+    },
+
+    /**
+     * Issues a single-use, DB-backed WebAuthn challenge (2-minute TTL) for device biometric
+     * enrollment or cryptographic assertion verification.
+     */
+    async biometricChallenge(claims: AccessClaims, purpose: "enroll" | "verify") {
+      const [user] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, claims.userId));
+      const enrolled = await db.select({ credentialId: userBiometrics.credentialId })
+        .from(userBiometrics)
+        .where(eq(userBiometrics.userId, claims.userId));
+      if (purpose === "verify" && enrolled.length === 0) {
+        throw new AppError(
+          409,
+          "biometric_not_enrolled",
+          "Register Touch ID, Face ID, or Fingerprint in Security settings first, or use a single-use recovery code.",
+        );
+      }
+      const rpId = new URL(appOrigin).hostname;
+      const challenge = randomBytes(32).toString("base64url");
+      const [created] = await db.insert(biometricChallenges)
+        .values({
+          userId: claims.userId,
+          sessionId: claims.sessionId,
+          organizationId: claims.organizationId,
+          purpose,
+          challenge,
+          rpId,
+          expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+        })
+        .returning({ id: biometricChallenges.id });
+      return {
+        challengeId: created!.id,
+        challenge,
+        rpId,
+        rpName: "Heimdall",
+        user: { id: claims.userId, name: user!.email, displayName: user!.name },
+        ...(purpose === "verify" ? { allowCredentials: enrolled.map((row) => row.credentialId) } : {}),
+      };
+    },
+
+    /**
+     * Cryptographically verifies a WebAuthn assertion (`navigator.credentials.get`) against the
+     * user's server-stored SPKI public key, consumes the single-use challenge atomically, and
+     * enforces monotonic signCount clone detection.
+     */
+    async verifyBiometric(
+      claims: AccessClaims,
+      input: {
+        challengeId: string;
+        credentialId: string;
+        clientDataJSON: string;
+        authenticatorData: string;
+        signature: string;
+      },
+      info: RequestInfo,
+    ) {
+      const orgMatch = claims.organizationId
+        ? eq(biometricChallenges.organizationId, claims.organizationId)
+        : isNull(biometricChallenges.organizationId);
+      const [consumed] = await db.update(biometricChallenges)
+        .set({ usedAt: new Date() })
+        .where(and(
+          eq(biometricChallenges.id, input.challengeId),
+          eq(biometricChallenges.userId, claims.userId),
+          eq(biometricChallenges.sessionId, claims.sessionId),
+          orgMatch,
+          eq(biometricChallenges.purpose, "verify"),
+          isNull(biometricChallenges.usedAt),
+          gt(biometricChallenges.expiresAt, new Date()),
+        ))
+        .returning();
+      if (!consumed) {
+        throw new AppError(403, "biometric_failed", "Biometric challenge expired, invalid, or already used. Try again.");
+      }
+
+      const [stored] = await db.select()
+        .from(userBiometrics)
+        .where(and(eq(userBiometrics.userId, claims.userId), eq(userBiometrics.credentialId, input.credentialId)));
+      if (!stored) {
+        throw new AppError(403, "biometric_failed", "This biometric device is not registered to your account.");
+      }
+
+      let newSignCount: number;
+      try {
+        ({ newSignCount } = verifyWebAuthnAssertion({
+          clientDataJSON: input.clientDataJSON,
+          authenticatorData: input.authenticatorData,
+          signature: input.signature,
+          publicKey: stored.publicKey,
+          previousSignCount: stored.signCount,
+          expectedChallenge: consumed.challenge,
+          expectedOrigin: appOrigin,
+          expectedRpId: consumed.rpId,
+        }));
+      } catch (err) {
+        if (err instanceof AppError && err.code === "biometric_clone_suspected") {
+          await db.transaction((tx) => auditEverywhere(tx, info, claims.userId, stored.id, {
+            action: "auth.biometric_clone_suspected",
+            outcome: "denied",
+            severity: "critical",
+            sessionId: claims.sessionId,
+            changes: { device: stored.deviceName, previous_sign_count: stored.signCount },
+          }));
+        }
+        throw err;
+      }
+
+      await db.transaction(async (tx) => {
+        await tx.update(userBiometrics)
+          .set({ signCount: newSignCount, lastUsedAt: new Date() })
+          .where(eq(userBiometrics.id, stored.id));
+        await audit(tx, info, claims.organizationId, claims.userId, {
+          action: "auth.biometric_verified",
+          outcome: "success",
+          sessionId: claims.sessionId,
+          changes: { device: stored.deviceName },
+        });
+      });
+      return { biometricToken: await signBiometricToken(jwtKey, claims), expiresIn: BIOMETRIC_LIFETIME_SECONDS };
+    },
+
+    /** Good only for the same user, session and company as the access token it is sent with. */
+    async hasBiometric(claims: AccessClaims, biometricToken: string): Promise<boolean> {
+      const proof = await verifyBiometricToken(jwtKey, biometricToken);
+      return proof?.userId === claims.userId && proof.sessionId === claims.sessionId
+        && proof.organizationId === claims.organizationId;
+    },
+
+    /** Lists the user's registered biometric devices (public keys only; never raw scans). */
+    async listBiometrics(claims: AccessClaims) {
+      return db.select({
+        id: userBiometrics.id,
+        deviceName: userBiometrics.deviceName,
+        createdAt: userBiometrics.createdAt,
+        lastUsedAt: userBiometrics.lastUsedAt,
+      }).from(userBiometrics)
+        .where(eq(userBiometrics.userId, claims.userId))
+        .orderBy(desc(userBiometrics.createdAt));
+    },
+
+    /**
+     * Saves a user's verified WebAuthn platform biometric SPKI public key on the server.
+     * On first enrollment (when no unused recovery codes exist), automatically generates 8
+     * single-use Argon2id-hashed recovery codes for cut-finger / dark-room fallback.
+     */
+    async enrollBiometric(
+      claims: AccessClaims,
+      input: {
+        challengeId: string;
+        credentialId: string;
+        publicKey: string;
+        deviceName: string;
+        clientDataJSON: string;
+        authenticatorData: string;
+      },
+      info: RequestInfo,
+    ) {
+      const orgMatch = claims.organizationId
+        ? eq(biometricChallenges.organizationId, claims.organizationId)
+        : isNull(biometricChallenges.organizationId);
+      const [consumed] = await db.update(biometricChallenges)
+        .set({ usedAt: new Date() })
+        .where(and(
+          eq(biometricChallenges.id, input.challengeId),
+          eq(biometricChallenges.userId, claims.userId),
+          eq(biometricChallenges.sessionId, claims.sessionId),
+          orgMatch,
+          eq(biometricChallenges.purpose, "enroll"),
+          isNull(biometricChallenges.usedAt),
+          gt(biometricChallenges.expiresAt, new Date()),
+        ))
+        .returning();
+      if (!consumed) {
+        throw new AppError(403, "biometric_failed", "Biometric challenge expired, invalid, or already used. Try again.");
+      }
+
+      const { signCount } = verifyWebAuthnEnrollment({
+        clientDataJSON: input.clientDataJSON,
+        authenticatorData: input.authenticatorData,
+        publicKey: input.publicKey,
+        expectedChallenge: consumed.challenge,
+        expectedOrigin: appOrigin,
+        expectedRpId: consumed.rpId,
+      });
+
+      const existingUnused = await db.select({ id: userRecoveryCodes.id })
+        .from(userRecoveryCodes)
+        .where(and(eq(userRecoveryCodes.userId, claims.userId), isNull(userRecoveryCodes.usedAt)))
+        .limit(1);
+      const freshCodes = existingUnused.length === 0 ? generateRecoveryCodes() : null;
+      const freshHashes = freshCodes
+        ? await Promise.all(freshCodes.map((code) => hashPassword(normalizeRecoveryCode(code))))
+        : null;
+
+      const deviceName = input.deviceName.trim().slice(0, 80) || "Biometric device";
+      const saved = await db.transaction(async (tx) => {
+        const rows = await tx.insert(userBiometrics)
+          .values({
+            userId: claims.userId,
+            credentialId: input.credentialId,
+            publicKey: input.publicKey,
+            signCount,
+            deviceName,
+            lastUsedAt: new Date(),
+          })
+          .onConflictDoNothing({ target: userBiometrics.credentialId })
+          .returning({
+            id: userBiometrics.id,
+            deviceName: userBiometrics.deviceName,
+            createdAt: userBiometrics.createdAt,
+            lastUsedAt: userBiometrics.lastUsedAt,
+          });
+        if (!rows[0]) return undefined;
+        await audit(tx, info, claims.organizationId, claims.userId, {
+          action: "auth.biometric_enrolled",
+          outcome: "success",
+          sessionId: claims.sessionId,
+          changes: { device: deviceName },
+        });
+        if (freshHashes) {
+          await tx.insert(userRecoveryCodes).values(
+            freshHashes.map((codeHash) => ({ userId: claims.userId, codeHash })),
+          );
+          await audit(tx, info, claims.organizationId, claims.userId, {
+            action: "auth.recovery_codes_generated",
+            outcome: "success",
+            sessionId: claims.sessionId,
+            changes: { count: freshHashes.length },
+          });
+        }
+        return rows[0];
+      });
+      if (!saved) {
+        throw new AppError(409, "biometric_exists", "This biometric credential is already registered.");
+      }
+      return { ...saved, ...(freshCodes ? { recoveryCodes: freshCodes } : {}) };
+    },
+
+    async removeBiometric(claims: AccessClaims, biometricId: string, info: RequestInfo): Promise<void> {
+      await db.transaction(async (tx) => {
+        const [removed] = await tx.delete(userBiometrics)
+          .where(and(eq(userBiometrics.id, biometricId), eq(userBiometrics.userId, claims.userId)))
+          .returning({ id: userBiometrics.id, deviceName: userBiometrics.deviceName });
+        if (!removed) throw notFound();
+        await audit(tx, info, claims.organizationId, claims.userId, {
+          action: "auth.biometric_removed",
+          outcome: "success",
+          sessionId: claims.sessionId,
+          changes: { device: removed.deviceName },
+        });
+      });
+    },
+
+    /** Returns how many single-use recovery codes the user has left. */
+    async recoveryCodeSummary(claims: AccessClaims) {
+      const rows = await db.select({ usedAt: userRecoveryCodes.usedAt })
+        .from(userRecoveryCodes)
+        .where(eq(userRecoveryCodes.userId, claims.userId));
+      const remaining = rows.filter((row) => !row.usedAt).length;
+      return { total: rows.length, remaining };
+    },
+
+    /** Replaces all existing recovery codes with 8 fresh Argon2id-hashed single-use codes. */
+    async regenerateRecoveryCodes(claims: AccessClaims, info: RequestInfo) {
+      const codes = generateRecoveryCodes();
+      const hashes = await Promise.all(codes.map((code) => hashPassword(normalizeRecoveryCode(code))));
+      await db.transaction(async (tx) => {
+        await tx.delete(userRecoveryCodes).where(eq(userRecoveryCodes.userId, claims.userId));
+        await tx.insert(userRecoveryCodes).values(hashes.map((codeHash) => ({ userId: claims.userId, codeHash })));
+        await audit(tx, info, claims.organizationId, claims.userId, {
+          action: "auth.recovery_codes_generated",
+          outcome: "success",
+          severity: "warning",
+          sessionId: claims.sessionId,
+          changes: { count: codes.length, replaced_existing: true },
+        });
+      });
+      return { recoveryCodes: codes };
+    },
+
+    /**
+     * Emergency fallback when biometrics fail (e.g., cut finger or dark-room Face ID failure).
+     * Requires a prior password step-up token, burns one Argon2id recovery code forever, logs a
+     * critical alert across all the user's companies, and issues a short-lived biometric token.
+     */
+    async verifyRecoveryCode(claims: AccessClaims, code: string, info: RequestInfo) {
+      await limitRate(db, `recovery:${claims.userId}`, 5, HOUR);
+      const normalized = normalizeRecoveryCode(code);
+      if (normalized.length < 8) {
+        throw new AppError(403, "invalid_recovery_code", "That recovery code is invalid or has already been used.");
+      }
+      const unused = await db.select({ id: userRecoveryCodes.id, codeHash: userRecoveryCodes.codeHash })
+        .from(userRecoveryCodes)
+        .where(and(eq(userRecoveryCodes.userId, claims.userId), isNull(userRecoveryCodes.usedAt)));
+      let matchedId: string | null = null;
+      for (const row of unused) {
+        if (await verifyPassword(row.codeHash, normalized)) {
+          matchedId = row.id;
+          break;
+        }
+      }
+      if (!matchedId) {
+        await db.transaction((tx) => audit(tx, info, claims.organizationId, claims.userId, {
+          action: "auth.recovery_code_failed",
+          outcome: "failure",
+          severity: "warning",
+          sessionId: claims.sessionId,
+        }));
+        throw new AppError(403, "invalid_recovery_code", "That recovery code is invalid or has already been used.");
+      }
+      const consumed = await db.transaction(async (tx) => {
+        const [burned] = await tx.update(userRecoveryCodes)
+          .set({ usedAt: new Date() })
+          .where(and(eq(userRecoveryCodes.id, matchedId), isNull(userRecoveryCodes.usedAt)))
+          .returning({ id: userRecoveryCodes.id });
+        if (!burned) return false;
+        await auditEverywhere(tx, info, claims.userId, burned.id, {
+          action: "auth.recovery_code_used",
+          outcome: "success",
+          severity: "critical",
+          sessionId: claims.sessionId,
+          changes: { remaining_codes: unused.length - 1 },
+        });
+        return true;
+      });
+      if (!consumed) {
+        throw new AppError(403, "invalid_recovery_code", "That recovery code is invalid or has already been used.");
+      }
+      return {
+        biometricToken: await signBiometricToken(jwtKey, claims),
+        expiresIn: BIOMETRIC_LIFETIME_SECONDS,
+        remaining: unused.length - 1,
+      };
     },
 
     /** A visitor of the demo sees only their own device. The others belong to strangers. */

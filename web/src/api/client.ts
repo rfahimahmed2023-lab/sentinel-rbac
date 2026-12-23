@@ -1,5 +1,16 @@
 import type { TokenResponse } from "./types";
 
+export interface LoginMfaChallenge {
+  mfaRequired: true;
+  mfaToken: string;
+  challengeId: string;
+  challenge: string;
+  rpId: string;
+  rpName: string;
+  user: { id: string; name: string; displayName: string };
+  allowCredentials: string[];
+}
+
 /** A failure with a message that is safe to show. Nothing else from the server ever reaches the page. */
 export class ApiError extends Error {
   constructor(
@@ -35,6 +46,8 @@ interface RequestOptions {
   body?: unknown;
   /** Ask for the password first, instead of being refused and leaving a denial in the audit log. */
   stepUp?: boolean;
+  /** Fresh hardware biometric verification token for ultra-sensitive actions such as deleting a company. */
+  biometricToken?: string;
   /** Send it although the server is known to refuse it. Only "Test Unauthorized Action" does. */
   expectRefusal?: boolean;
   signal?: AbortSignal | undefined;
@@ -151,7 +164,11 @@ export function createApiClient(baseUrl: string) {
         throw new ApiError(409, "company_changed", "You switched company in another tab. Try again.");
       }
       const proof = options.stepUp ? stepUpToken() : null;
-      return send(path, options, { Authorization: `Bearer ${token}`, ...(proof && { "X-Step-Up-Token": proof }) });
+      return send(path, options, {
+        Authorization: `Bearer ${token}`,
+        ...(proof && { "X-Step-Up-Token": proof }),
+        ...(options.biometricToken && { "X-Biometric-Token": options.biometricToken }),
+      });
     };
     try {
       if (options.stepUp && !stepUpToken()) await askForPassword?.();
@@ -210,7 +227,24 @@ export function createApiClient(baseUrl: string) {
     onPasswordNeeded(ask: (() => Promise<void>) | null) { askForPassword = ask; },
 
     restore: () => refresh().catch(() => undefined),
-    signIn: (body: { email: string; password: string }) => signInWith("/v1/auth/login", body),
+    async signIn(body: { email: string; password: string }): Promise<LoginMfaChallenge | void> {
+      const result = await read<TokenResponse | LoginMfaChallenge>(await send("/v1/auth/login", { method: "POST", body }));
+      if ("mfaRequired" in result) return result;
+      stepUp = null;
+      state = { ...state, account: state.account + 1 };
+      accept(result);
+      tabs?.postMessage("signed-in" satisfies TabMessage);
+    },
+    completeBiometricLogin: (body: {
+      mfaToken: string;
+      challengeId: string;
+      credentialId: string;
+      clientDataJSON: string;
+      authenticatorData: string;
+      signature: string;
+    }) => signInWith("/v1/auth/login/biometric", body),
+    completeRecoveryLogin: (body: { mfaToken: string; code: string }) =>
+      signInWith("/v1/auth/login/recovery", body),
     /** Signs in as someone else in one step. If that fails, the person before stays signed in. */
     async switchAccount(body: { email: string; password: string }) {
       // A refresh that is still on its way would put the old cookie back.

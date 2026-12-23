@@ -137,6 +137,19 @@ export function useSessions() {
   });
 }
 
+export interface SavedBiometric { id: string; deviceName: string; createdAt: string; lastUsedAt: string | null }
+
+export function useBiometrics() {
+  const api = useApi();
+  const { status, demo } = useSession();
+  return useQuery({
+    queryKey: ["biometrics"],
+    enabled: status === "signed-in" && !demo,
+    queryFn: async ({ signal }) =>
+      (await api.call<{ biometrics: SavedBiometric[] }>("/v1/auth/biometrics", { signal })).biometrics,
+  });
+}
+
 /** How long a request took on the wire. The browser's own record leaves out the time the page was busy drawing. */
 function tookSince(start: number, end: string): number {
   const entry = performance.getEntriesByType?.("resource").findLast(({ name, startTime }) => startTime >= start && name.endsWith(end));

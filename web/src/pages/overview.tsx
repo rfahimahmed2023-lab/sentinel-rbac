@@ -1,7 +1,7 @@
-import { Anchor, ChevronRight, Grid3x3, KeyRound, LoaderCircle, type LucideIcon, ShieldCheck } from "lucide-react";
+import { Anchor, ChevronRight, Fingerprint, Grid3x3, KeyRound, LoaderCircle, type LucideIcon, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
-import { useActiveCompany, useAnchor, useHealth, useLatestEvents, usePermissions, useSession } from "../api/context";
+import { useActiveCompany, useAnchor, useBiometrics, useHealth, useLatestEvents, usePermissions, useSession } from "../api/context";
 import { PERMISSIONS } from "../api/types";
 import { useStepUp } from "../auth/step-up";
 import { count, formatAgo, formatClock, isAlert } from "../lib/format";
@@ -39,6 +39,7 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-8 md:space-y-10">
+      <BiometricSetupBanner />
       <section aria-label="Chain integrity" className="panel grid overflow-hidden lg:grid-cols-[6fr_7fr]">
         <div data-theme="dark" className="vault h-[340px] sm:h-[420px] lg:h-auto lg:min-h-[480px]">
           <Aperture state={state} pulse={pulse} beam={state !== "locked"} mode="free" yaw={0.55} room={0.22} className="absolute! inset-0 bottom-14!" />
@@ -148,5 +149,28 @@ function RecentAlerts() {
         </div>
       )}
     </section>
+  );
+}
+
+
+function BiometricSetupBanner() {
+  const { demo } = useSession();
+  const { data } = useBiometrics();
+  if (demo || !data || data.length > 0) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-gold/40 bg-panel px-5 py-4 shadow-[var(--panel-shadow)]">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-control border border-gold/40 text-gold">
+          <Fingerprint className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <p className="font-semibold text-ink">Save your device biometrics</p>
+          <p className="text-cell text-muted">Every account (Owner, Admin, Auditor, and Member) should register Touch ID, Face ID, or Fingerprint on this device.</p>
+        </div>
+      </div>
+      <Link to="/security" className="control inline-flex shrink-0 items-center gap-2 rounded-control border border-gold/50 bg-gold/10 px-4 text-cell font-semibold text-gold hover:bg-gold/20">
+        Set up now <ChevronRight className="size-4" aria-hidden />
+      </Link>
+    </div>
   );
 }

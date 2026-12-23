@@ -1,6 +1,7 @@
-import { EllipsisVertical, Plus, Search } from "lucide-react";
+import { EllipsisVertical, Fingerprint, KeyRound, LockKeyhole, Plus, Search } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { useCompanyChange, useInvitations, useMe, useMembers, useOwnMembership, usePermissions, useRoles } from "../api/context";
+import { useApi, useCompanyChange, useInvitations, useMe, useMembers, useOwnMembership, usePermissions, useRoles, useSession } from "../api/context";
+import { type BiometricChallenge, biometricLabel, runPlatformBiometricAssertion } from "../lib/biometric";
 import type { Invitation, Member, Role } from "../api/types";
 import { RoleBadge } from "../brand/role-badge";
 import { count, formatDay } from "../lib/format";
@@ -15,7 +16,7 @@ import { Empty, ErrorNote, ErrorPanel, NoAccess, SkeletonRows } from "../ui/stat
 import { UserAvatar } from "../ui/user-avatar";
 
 type RoleFilter = "all" | "owner" | "admin" | "auditor" | "member";
-type Task = { kind: "role" | "suspend" | "reactivate" | "remove" | "owner"; member: Member };
+type Task = { kind: "role" | "suspend" | "reactivate" | "remove" | "owner" | "resetBiometrics"; member: Member };
 
 export function MembersPage() {
   usePageTitle("Team & members");
@@ -83,6 +84,7 @@ function useMemberActions(start: (task: Task) => void) {
     return [
       ...(permissions.has("roles.assign") ? [{ label: "Change role", onSelect: () => start({ kind: "role", member }) }] : []),
       ...(actor.isOwner && active ? [{ label: "Transfer ownership", onSelect: () => start({ kind: "owner", member }) }] : []),
+      ...(actor.isOwner && permissions.has("members.update") ? [{ label: "Reset biometrics", danger: true, onSelect: () => start({ kind: "resetBiometrics", member }) }] : []),
       ...(permissions.has("members.update") ? [active ? { label: "Suspend", danger: true, onSelect: () => start({ kind: "suspend", member }) } : { label: "Reactivate", onSelect: () => start({ kind: "reactivate", member }) }] : []),
       ...(permissions.has("members.remove") ? [{ label: "Remove", danger: true, onSelect: () => start({ kind: "remove", member }) }] : []),
     ] satisfies MenuItem[];
@@ -174,7 +176,95 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function TaskDialog({ task: { kind, member }, onClose }: { task: Task; onClose: () => void }) {
+function TaskDialog({ task, onClose }: { task: Task; onClose: () => void }) {
+  if (task.kind === "resetBiometrics") return <OwnerBiometricActionDialog kind="resetBiometrics" member={task.member} onClose={onClose} />;
+  if (task.kind === "owner") return <OwnerBiometricActionDialog kind="owner" member={task.member} onClose={onClose} />;
+  return <StandardTaskDialog task={{ kind: task.kind, member: task.member }} onClose={onClose} />;
+}
+
+function OwnerBiometricActionDialog({ kind, member, onClose }: { kind: "resetBiometrics" | "owner"; member: Member; onClose: () => void }) {
+  const api = useApi();
+  const { organizationId } = useSession();
+  const [password, setPassword] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [stage, setStage] = useState<"idle" | "password" | "biometric" | "resetting">("idle");
+  const [error, setError] = useState<unknown>(null);
+  const label = biometricLabel();
+  const busy = stage !== "idle";
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!password || !organizationId || (useRecovery && recoveryCode.trim().length < 8)) return;
+    setError(null);
+    try {
+      setStage("password");
+      await api.confirmPassword(password);
+      setStage("biometric");
+      let biometricToken: string;
+      if (useRecovery) {
+        const res = await api.call<{ biometricToken: string }>("/v1/auth/biometric/recover", {
+          method: "POST", stepUp: true, body: { code: recoveryCode.trim() },
+        });
+        biometricToken = res.biometricToken;
+      } else {
+        const challenge = await api.call<BiometricChallenge>("/v1/auth/biometric/challenge", { method: "POST", stepUp: true });
+        const proof = await runPlatformBiometricAssertion(challenge);
+        const res = await api.call<{ biometricToken: string }>("/v1/auth/biometric/verify", {
+          method: "POST", stepUp: true, body: { challengeId: challenge.challengeId, ...proof },
+        });
+        biometricToken = res.biometricToken;
+      }
+      setStage("resetting");
+      if (kind === "owner") {
+        await api.call(`/v1/orgs/${organizationId}/transfer-ownership`, {
+          method: "POST", stepUp: true, biometricToken, body: { membershipId: member.id },
+        });
+      } else {
+        await api.call(`/v1/orgs/${organizationId}/members/${member.id}/reset-biometrics`, {
+          method: "POST", stepUp: true, biometricToken,
+        });
+      }
+      onClose();
+    } catch (caught) {
+      setError(caught);
+      setStage("idle");
+    }
+  }
+
+  return (
+    <Modal title={kind === "owner" ? "Transfer ownership" : "Reset member biometrics"} onClose={onClose} alert>
+      <form className="contents" onSubmit={(e) => void submit(e)}>
+        <ModalBody className="space-y-4">
+          <p className="text-cell text-muted">
+            {kind === "owner" ? (
+              <><strong className="font-medium text-ink">{member.name}</strong> becomes Owner and you become an Admin. You cannot undo this yourself — both your Owner password and biometrics are required.</>
+            ) : (
+              <>Clears every saved biometric key for <strong className="font-medium text-ink">{member.name}</strong> and signs them out of this company so they can re-enroll a new device (for lost phones or injured fingers).</>
+            )}
+          </p>
+          <Field label="Owner password (Step 1 of 2)" icon={LockKeyhole} type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+          {useRecovery && (
+            <Field label="Owner recovery code (Step 2 of 2)" icon={KeyRound} placeholder="XXXX-XXXX-XXXX" required maxLength={32} value={recoveryCode} onChange={(e) => setRecoveryCode(e.target.value)} />
+          )}
+          <button type="button" className="text-left text-caption font-medium text-gold underline-offset-2 hover:underline" onClick={() => { setUseRecovery((v) => !v); setError(null); }}>
+            {useRecovery ? `Use ${label} instead` : `Use an Owner recovery code instead of ${label}`}
+          </button>
+          <ErrorNote error={error} />
+        </ModalBody>
+        <ModalActions>
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" look="danger" busy={busy} disabled={!password || (useRecovery && recoveryCode.trim().length < 8)}>
+            {!busy && (useRecovery ? <KeyRound className="size-4" aria-hidden /> : <Fingerprint className="size-4" aria-hidden />)}
+            {stage === "idle" ? (kind === "owner" ? "Verify & Transfer Ownership" : "Verify & Reset Biometrics") : "Authorizing…"}
+          </Button>
+        </ModalActions>
+      </form>
+    </Modal>
+  );
+}
+
+function StandardTaskDialog({ task: { kind, member }, onClose }: { task: { kind: Exclude<Task["kind"], "resetBiometrics" | "owner">; member: Member }; onClose: () => void }) {
   const roles = useGrantable();
   const [roleId, setRoleId] = useState(member.roles[0]?.id ?? "");
   const at = `/members/${member.id}`;
@@ -186,7 +276,7 @@ function TaskDialog({ task: { kind, member }, onClose }: { task: Task; onClose: 
     suspend: { title: "Suspend member", confirm: "Suspend", danger: true, run: ["PATCH", at, { status: "suspended" }] as const, body: <p>{name} is signed out of this company on every device at once and cannot come back until you reactivate them. Open invitations they sent are cancelled.</p> },
     reactivate: { title: "Reactivate member", confirm: "Reactivate", danger: false, run: ["PATCH", at, { status: "active" }] as const, body: <p>{name} can open this company again, with the role they had before.</p> },
     remove: { title: "Remove member", confirm: "Remove", danger: true, run: ["DELETE", at] as const, body: <p>{name} is signed out of this company at once and loses access. To return, they need a new invitation. Their past events stay in the audit log.</p> },
-    owner: { title: "Transfer ownership", confirm: "Transfer ownership", danger: true, run: ["POST", "/transfer-ownership", { membershipId: member.id }] as const, body: <p>{name} becomes Owner and you become an Admin. You cannot undo this yourself: only an Owner can give ownership back.</p> },
+
   }[kind];
   return <AlertDialog title={text.title} confirm={text.confirm} danger={text.danger} onClose={onClose} onConfirm={() => change.mutateAsync([...text.run])}>{text.body}</AlertDialog>;
 }

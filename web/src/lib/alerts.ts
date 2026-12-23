@@ -9,6 +9,7 @@ const ATTEMPT: Record<Permission, string> = {
 };
 const REFUSED: Record<string, string> = {
   step_up_required: "tried a protected action without confirming the password",
+  biometric_required: "tried a protected action without device biometric verification",
   target_not_below_actor: "tried to change someone of equal or higher rank",
   role_not_below_actor: "tried to hand out a role of equal or higher rank",
   not_an_owner: "tried to transfer the ownership without holding it",
@@ -23,6 +24,12 @@ const DID: Record<string, string> = {
   "auth.refresh_token_reused": "had a session ended, because its cookie was used twice", "audit.exported": "exported the audit log",
   "audit.chain_broken": "ran a check that found tampering", "audit.anchor_failed": "could not confirm the external anchor",
   "members.roles_changed": "changed a member’s role", "members.suspended": "suspended a member", "members.reactivated": "reactivated a member", "members.removed": "removed a member",
+  "auth.biometric_clone_suspected": "triggered a cloned biometric key block",
+  "auth.recovery_code_used": "used an emergency single-use recovery code",
+  "auth.recovery_code_failed": "entered an invalid recovery code",
+  "auth.recovery_codes_generated": "generated new emergency recovery codes",
+  "members.biometrics_reset": "reset a member’s saved biometrics",
+  "org.closed": "closed the company",
   "org.ownership_transferred": "transferred the ownership",
 };
 

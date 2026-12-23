@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
 export const STEP_UP_LIFETIME_SECONDS = 5 * 60;
+export const BIOMETRIC_LIFETIME_SECONDS = 2 * 60;
 const ISSUER = "sentinel-rbac";
 const AUDIENCE = "sentinel-api";
 
@@ -16,9 +17,13 @@ export interface AccessClaims {
 }
 
 const payloadSchema = z.object({ sub: z.uuid(), sid: z.uuid(), org: z.uuid().nullable() });
+const biometricChallengeSchema = payloadSchema.extend({
+  ch: z.string().min(16).max(128),
+  rp: z.string().min(1).max(255),
+});
 
-function sign(key: Uint8Array, claims: AccessClaims, typ: string, seconds: number): Promise<string> {
-  return new SignJWT({ sid: claims.sessionId, org: claims.organizationId })
+function sign(key: Uint8Array, claims: AccessClaims, typ: string, seconds: number, extra: Record<string, unknown> = {}): Promise<string> {
+  return new SignJWT({ sid: claims.sessionId, org: claims.organizationId, ...extra })
     .setProtectedHeader({ alg: "HS256", typ })
     .setSubject(claims.userId)
     .setIssuer(ISSUER)
@@ -53,3 +58,59 @@ export const verifyAccessToken = (key: Uint8Array, token: string) => verify(key,
 export const signStepUpToken = (key: Uint8Array, claims: AccessClaims) =>
   sign(key, claims, "step-up+jwt", STEP_UP_LIFETIME_SECONDS);
 export const verifyStepUpToken = (key: Uint8Array, token: string) => verify(key, token, "step-up+jwt");
+
+/** Short-lived WebAuthn challenge bound to the user, session, company, and RP ID. */
+export const signBiometricChallengeToken = (key: Uint8Array, claims: AccessClaims, challenge: string, rpId: string) =>
+  sign(key, claims, "biometric-challenge+jwt", BIOMETRIC_LIFETIME_SECONDS, { ch: challenge, rp: rpId });
+
+export async function verifyBiometricChallengeToken(
+  key: Uint8Array, token: string,
+): Promise<(AccessClaims & { challenge: string; rpId: string }) | undefined> {
+  try {
+    const { payload } = await jwtVerify(token, key, {
+      algorithms: ["HS256"],
+      typ: "biometric-challenge+jwt",
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      requiredClaims: ["exp"],
+    });
+    const { sub, sid, org, ch, rp } = biometricChallengeSchema.parse(payload);
+    return { userId: sub, sessionId: sid, organizationId: org, challenge: ch, rpId: rp };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Proof of a fresh platform biometric (Touch ID / Face ID / Fingerprint / Windows Hello) verification. */
+export const signBiometricToken = (key: Uint8Array, claims: AccessClaims) =>
+  sign(key, claims, "biometric+jwt", BIOMETRIC_LIFETIME_SECONDS);
+export const verifyBiometricToken = (key: Uint8Array, token: string) => verify(key, token, "biometric+jwt");
+
+const mfaPendingSchema = z.object({ sub: z.uuid() });
+
+/** Short-lived token proving password passed; user must now complete biometric or recovery MFA before a session is issued. */
+export function signMfaPendingToken(key: Uint8Array, userId: string): Promise<string> {
+  return new SignJWT({})
+    .setProtectedHeader({ alg: "HS256", typ: "mfa-pending+jwt" })
+    .setSubject(userId)
+    .setIssuer(ISSUER)
+    .setAudience(AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime(`${BIOMETRIC_LIFETIME_SECONDS}s`)
+    .sign(key);
+}
+
+export async function verifyMfaPendingToken(key: Uint8Array, token: string): Promise<string | undefined> {
+  try {
+    const { payload } = await jwtVerify(token, key, {
+      algorithms: ["HS256"],
+      typ: "mfa-pending+jwt",
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      requiredClaims: ["exp"],
+    });
+    return mfaPendingSchema.parse(payload).sub;
+  } catch {
+    return undefined;
+  }
+}

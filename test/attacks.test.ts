@@ -140,13 +140,15 @@ describe("finding out who has an account", () => {
     expect((await new Browser().login(unknown, "wrong")).status).toBe(429);
   });
 
-  it("gives identical answers for sign-up and password reset", async () => {
+  it("gives identical answers for sign-up and explicitly reports missing accounts on password reset", async () => {
     const form = { name: "A", password: PASSWORD, organizationName: "A" };
     same(await new Browser().post("/auth/register", { ...form, email: randomEmail() }),
       await new Browser().post("/auth/register", { ...form, email: a.email }));
     expect(mailTo(a.email).at(-1)!.subject).toBe("You already have an account");
-    same(await new Browser().post("/auth/password/forgot", { email: randomEmail() }),
-      await new Browser().post("/auth/password/forgot", { email: a.email }));
+    const missing = await new Browser().post("/auth/password/forgot", { email: randomEmail() });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: "account_not_found" } });
+    expect((await new Browser().post("/auth/password/forgot", { email: a.email })).status).toBe(202);
   });
 
   it("takes as long for an unknown email as for a wrong password", async () => {
