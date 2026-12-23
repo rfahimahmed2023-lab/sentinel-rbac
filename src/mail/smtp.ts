@@ -14,8 +14,8 @@ export function createSmtpMailer({ url, from }: { url: string; from: string }): 
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
   });
   return {
-    async send({ to, subject, text }) {
-      await transport.sendMail({ from, to: { name: "", address: to }, subject, text });
+    async send({ to, subject, text, html }) {
+      await transport.sendMail({ from, to: { name: "", address: to }, subject, text, ...(html && { html }) });
     },
   };
 }

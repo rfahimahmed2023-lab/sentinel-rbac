@@ -343,6 +343,8 @@ describe("email", () => {
     expect(calls[0]![0]).toBe("https://api.resend.com/emails");
     expect(calls[0]![1].headers).toMatchObject({ authorization: "Bearer key" });
     expect(JSON.parse(calls[0]![1].body as string)).toEqual({ from: "S <s@example.com>", to: [mail.to], subject: mail.subject, text: mail.text });
+    await sender(200).send({ ...mail, html: "<p>Hi</p>" });
+    expect(JSON.parse(calls[1]![1].body as string)).toMatchObject({ text: mail.text, html: "<p>Hi</p>" });
     await expect(sender(422).send(mail)).rejects.toThrow(/^Resend answered 422\.$/);
   });
 
@@ -362,11 +364,12 @@ describe("email", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address() as { port: number };
-    await createSmtpMailer({ url: `smtp://127.0.0.1:${port}`, from: "S <s@example.com>" }).send(mail);
+    await createSmtpMailer({ url: `smtp://127.0.0.1:${port}`, from: "S <s@example.com>" }).send({ ...mail, html: "<p>Hi</p>" });
     server.close();
     const all = received.join("");
     expect(all).toContain("RCPT TO:<ann@example.com>");
     expect(all).toMatch(/token=(3D)?abc/);
+    expect(all).toMatch(/multipart\/alternative[^]*text\/plain[^]*text\/html[^]*<p>Hi<\/p>/);
   });
 });
 

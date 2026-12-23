@@ -1,0 +1,8 @@
+# Only what the build needs goes in. Everything else stays out, secrets first.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!src
+!drizzle

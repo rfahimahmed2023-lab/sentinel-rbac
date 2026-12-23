@@ -4,6 +4,7 @@ import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
 import { sessions, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
 import { createOutbox, type Mailer } from "../mail.js";
+import { confirmationEmail, passwordResetEmail } from "../mail/template.js";
 import { findMember, type Member } from "../orgs/access.js";
 import { createCompany } from "../orgs/create-company.js";
 import {
@@ -77,11 +78,7 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
   async function sendVerification(tx: Transaction, user: { id: string; email: string }) {
     const token = await issueLinkToken(tx, user.id, "email_verification", VERIFY_LINK_SECONDS);
-    return () => send({
-      to: user.email,
-      subject: "Confirm your email address",
-      text: `Open this link and enter your password to finish signing up:\n${link("verify-email", token)}\n\nIt works for 24 hours. If you did not sign up, ignore this email.`,
-    });
+    return () => send({ to: user.email, ...confirmationEmail(link("verify-email", token)) });
   }
 
   const sendPasswordChanged = (to: string) => send({
@@ -247,11 +244,7 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
         return issued;
       });
       if (!token) return;
-      send({
-        to: email,
-        subject: "Reset your password",
-        text: `Choose a new password here:\n${link("reset-password", token)}\n\nThe link works once, for 30 minutes. If you did not ask for it, ignore this email.`,
-      });
+      send({ to: email, ...passwordResetEmail(link("reset-password", token)) });
     }),
 
     /** Also confirms the email address, ends every session and clears a lockout. */

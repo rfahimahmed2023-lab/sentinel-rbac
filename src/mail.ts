@@ -2,6 +2,8 @@ export interface Mail {
   to: string;
   subject: string;
   text: string;
+  /** The same message with a layout, for programs that show HTML. */
+  html?: string;
 }
 
 export interface Mailer {

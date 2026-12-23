@@ -73,6 +73,21 @@ describe("the source", () => {
     expect(policy).toContain("img-src 'self' data:;"); // For profile photos. Nothing else may use data: URLs.
     expect(policy.replace("img-src 'self' data:", "")).not.toMatch(/unsafe|\*|data:|blob:/);
   });
+
+  it("is served by Vercel with the same policy as the build, and no page of another site may frame it", () => {
+    const { headers, rewrites } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
+      headers: { source: string; headers: { key: string; value: string }[] }[]; rewrites: { source: string; destination: string }[];
+    };
+    const api = /^VITE_API_URL=(.+)$/m.exec(readFileSync(".env.production.example", "utf8"))![1]!;
+    const sent = Object.fromEntries(headers[0]!.headers.map(({ key, value }) => [key, value]));
+    expect(headers.map(({ source }) => source)).toEqual(["/(.*)"]);
+    expect(sent).toMatchObject({
+      "Content-Security-Policy": `${contentSecurityPolicy(api)}; frame-ancestors 'none'`,
+      "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+    });
+    expect(sent["Permissions-Policy"]).toContain("camera=()");
+    expect(rewrites).toEqual([{ source: "/(.*)", destination: "/index.html" }]);
+  });
 });
 
 it("takes the token of an emailed link out of the address", () => {

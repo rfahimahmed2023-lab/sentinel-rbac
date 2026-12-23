@@ -1,8 +1,9 @@
 /**
- * Fills a demo company through the real API, for "Explore Live Demo" on the start page. For local use only:
- * its password is public, so it refuses to run in production or against a database on another machine.
+ * Fills a demo company through the real API, for "Explore Live Demo" on the start page. Its password is public, so
+ * demo-access.ts decides where it may run. Running it again restores the demo accounts.
  */
-import { eq, like, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
 import { createAnchorService } from "./anchor/service.js";
 import { createAuditService } from "./audit/service.js";
 import { hashPassword } from "./auth/password.js";
@@ -10,6 +11,7 @@ import { createAuthService } from "./auth/service.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
 import { users } from "./db/schema/index.js";
+import { demoAccess } from "./demo-access.js";
 import { createApp } from "./http/app.js";
 import type { Mail } from "./mail.js";
 import { createOrganizationService } from "./orgs/service.js";
@@ -20,13 +22,21 @@ const OWNER = { email: "fahim@heimdall.example", name: "Fahim Ahmed Rafi" };
 /** Where "Explore Live Demo" begins. It can look at everything and change nothing. */
 const VISITOR = { email: "demo@heimdall.example", name: "Demo Visitor" };
 const PASSWORD = "Heimdall!Demo2026";
+const PEOPLE = [
+  { email: "tomas@heimdall.example", name: "Tomás Okafor", role: "admin" },
+  { ...VISITOR, role: "auditor" },
+  { email: "ines@heimdall.example", name: "Inês Carvalho", role: "member" },
+  { email: "dev@heimdall.example", name: "Dev Raman", role: "member" },
+  { email: "yuki@heimdall.example", name: "Yuki Tanaka", role: "member" },
+];
 /** The Owner that earlier versions of this file made. */
 const FORMER_OWNER_EMAIL = "astrid@heimdall.example";
 
 const config = loadConfig();
-if (config.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(config.DATABASE_URL).hostname)) {
-  throw new Error("The demo company has a public password, so it belongs only in a local development database.");
-}
+const access = demoAccess(process.env as { DATABASE_URL: string });
+/** On a public server nobody knows the passwords of the accounts that can change something. */
+const secret = `Aa1!${randomBytes(24).toString("base64url")}`;
+const passwordOf = (email: string) => (access === "local" || email === VISITOR.email ? PASSWORD : secret);
 
 const { db, close } = await connect(config.DATABASE_URL);
 const inbox = new Map<string, string>();
@@ -57,33 +67,31 @@ function browser(ip: string, userAgent: string) {
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
 
+const WHO = access === "local" ? `Every account has the password ${PASSWORD}. Sign in as ${VISITOR.email} or ${OWNER.email}.`
+  : `Visitors sign in as ${VISITOR.email} with the password ${PASSWORD}. They can read everything and change nothing in the company. Nobody knows the other passwords.`;
+
 async function seed() {
   const [visitor] = await db.select({ id: users.id }).from(users).where(eq(users.email, VISITOR.email));
   if (visitor) {
     await db.update(users).set(OWNER).where(eq(users.email, FORMER_OWNER_EMAIL));
-    // Earlier versions of this file used another password. Only the demo has addresses at this reserved name.
-    await db.update(users).set({ passwordHash: await hashPassword(PASSWORD) }).where(like(users.email, "%@heimdall.example"));
-    return console.log(`The demo company is already there. Its Owner is ${OWNER.name}, and every account has the password ${PASSWORD}. Sign in as ${VISITOR.email}.`);
+    // An earlier version of this file or a visitor may have set another password, and a visitor another photo.
+    for (const { email } of [OWNER, ...PEOPLE]) {
+      await db.update(users).set({ passwordHash: await hashPassword(passwordOf(email)), ...(access === "public" && { avatarUrl: null }) }).where(eq(users.email, email));
+    }
+    return console.log(`The demo company was already there, and its accounts are restored. ${WHO}`);
   }
 
   const owner = browser("203.0.113.7", MAC);
-  await owner("POST", "/auth/register", { ...OWNER, password: PASSWORD, organizationName: "Bifrost Freight" });
-  const { organizationId } = await owner<{ organizationId: string }>("POST", "/auth/verify-email", { token: inbox.get(OWNER.email), password: PASSWORD });
-  await owner("POST", "/auth/step-up", { password: PASSWORD });
+  await owner("POST", "/auth/register", { ...OWNER, password: passwordOf(OWNER.email), organizationName: "Bifrost Freight" });
+  const { organizationId } = await owner<{ organizationId: string }>("POST", "/auth/verify-email", { token: inbox.get(OWNER.email), password: passwordOf(OWNER.email) });
+  await owner("POST", "/auth/step-up", { password: passwordOf(OWNER.email) });
   const company = `/orgs/${organizationId}`;
   const { roles } = await owner<{ roles: { id: string; systemRole: string }[] }>("GET", `${company}/roles`);
   const role = (name: string) => roles.find(({ systemRole }) => systemRole === name)!.id;
 
-  const people = [
-    { email: "tomas@heimdall.example", name: "Tomás Okafor", role: "admin" },
-    { email: VISITOR.email, name: VISITOR.name, role: "auditor" },
-    { email: "ines@heimdall.example", name: "Inês Carvalho", role: "member" },
-    { email: "dev@heimdall.example", name: "Dev Raman", role: "member" },
-    { email: "yuki@heimdall.example", name: "Yuki Tanaka", role: "member" },
-  ];
-  for (const { email, name, role: held } of people) {
+  for (const { email, name, role: held } of PEOPLE) {
     await owner("POST", `${company}/invitations`, { email, roleId: role(held) });
-    await browser("198.51.100.80", PHONE)("POST", "/auth/invitations/register", { token: inbox.get(email), name, password: PASSWORD });
+    await browser("198.51.100.80", PHONE)("POST", "/auth/invitations/register", { token: inbox.get(email), name, password: passwordOf(email) });
   }
   const { members } = await owner<{ members: { id: string; email: string }[] }>("GET", `${company}/members`);
   const member = (name: string) => `${company}/members/${members.find(({ email }) => email.startsWith(name))!.id}`;
@@ -93,11 +101,11 @@ async function seed() {
   await owner("PATCH", member("yuki"), { status: "suspended" });
   const dev = browser("192.0.2.146", PHONE);
   await dev("POST", "/auth/login", { email: "dev@heimdall.example", password: "not the password" }, false);
-  await dev("POST", "/auth/login", { email: "dev@heimdall.example", password: PASSWORD });
+  await dev("POST", "/auth/login", { email: "dev@heimdall.example", password: passwordOf("dev@heimdall.example") });
   await dev("GET", `${company}/audit-events`, undefined, false);
   await owner("POST", `${company}/audit-events/anchor`);
   await owner("POST", `${company}/audit-events/verify`);
-  console.log(`The demo company is ready. "Explore Live Demo" now works, or sign in as ${VISITOR.email} with the password ${PASSWORD}.`);
+  console.log(`The demo company is ready. ${WHO}`);
 }
 
 await seed().finally(close);

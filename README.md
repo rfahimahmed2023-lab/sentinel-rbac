@@ -19,8 +19,9 @@ npm test             # uses a scratch database, never your data
 npm run dev          # API on http://localhost:3000, emails printed in the terminal
 ```
 
-`npm run demo:seed` adds an example company, Bifrost Freight, for the "Explore Live Demo" button. Its passwords are public,
-so it refuses to run in production or on a database that is not local. After an update, run `npm run db:migrate` again.
+`npm run demo:seed` adds an example company, Bifrost Freight, for the "Explore Live Demo" button. Its password is public,
+so it refuses to run in production or on a database that is not local, unless `ALLOW_PUBLIC_DEMO=true` says that this is
+intended ([how](docs/deploy.md#7-optional-the-public-live-demo)). After an update, run `npm run db:migrate` again.
 
 Then, in a second terminal, the app on http://localhost:5173:
 
@@ -52,9 +53,10 @@ npm run dev
 | `src/anchor/` | External copies of the audit head: signing, the check, and the file, S3 and webhook stores |
 | `drizzle/0008_hardening.sql` | Functions for the anchor and clean-up jobs |
 | `drizzle/0009_avatars.sql` | Profile photos |
-| `src/seed-demo.ts` | The example company |
+| `src/seed-demo.ts`, `src/demo-access.ts` | The example company, and where it may go |
 | `src/auth/leaked-passwords.ts` | The Have I Been Pwned lookup |
 | `src/mail.ts`, `src/mail/` | Email interface with console, SMTP and Resend transports |
+| `src/mail/template.ts` | The words and the HTML layout of the emails with a link |
 | `src/jobs.ts`, `src/run-job.ts` | Scheduled anchoring and clean-up, in the server or from cron |
 | `src/config.ts`, `src/wiring.ts` | Checks the settings, then picks the outside services they name |
 | `src/orgs/access.ts` | `outranks()`: the one rule for who may act on whom |
@@ -160,6 +162,10 @@ An Admin can only act on people, and hand out roles, that rank below Admin. `{id
 
 ## Going to production
 
+[`docs/deploy.md`](docs/deploy.md) is the checklist, step by step. `npm run build` compiles `src/` into `dist/`, `npm start` runs
+it, and the `Dockerfile` does both in a small image that runs as a non-root user. `npm start` takes its settings from the
+environment and does not read `.env`.
+
 With `NODE_ENV=production` the server refuses to start with development settings.
 
 | Setting | Development | Production |
@@ -185,6 +191,10 @@ The dashboard keeps the access token in memory, never in `localStorage`, and sen
 tabs (for example with the Web Locks API). Two at once look like a replay and end the session.
 
 ## Security design
+
+**Emails cannot be used to inject a page.** Everything that varies in the HTML is escaped, and the emails load nothing, so
+opening one tells nobody. The confirmation email leaves out the name that was typed, because anyone can sign up with a
+stranger's address. The one-time token is always after `#`, so it does not reach a server log.
 
 **Company isolation has three layers.** `withContext()` sets the company for one transaction and row security
 filters every company table by it; with nothing set, queries return no rows. References between company tables

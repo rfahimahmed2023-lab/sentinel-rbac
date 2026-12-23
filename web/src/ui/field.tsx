@@ -1,5 +1,6 @@
 import { Check, Circle, Eye, EyeOff, LockKeyhole, type LucideIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import { PASSWORD_RULES } from "../lib/password-rules";
 import { ErrorNote } from "./states";
 
 interface FieldProps extends Omit<ComponentProps<"input">, "id"> { label: string; hint?: ReactNode; error?: ReactNode;
@@ -36,15 +37,6 @@ export function Field({ label, hint, error, type, icon: Icon, ...rest }: FieldPr
     </div>
   );
 }
-
-/** What the API asks of a new password (src/http/input.ts there), in the same order. */
-export const PASSWORD_RULES: readonly { label: string; test: (password: string) => boolean }[] = [
-  { label: "At least 15 characters", test: (password) => [...password].length >= 15 },
-  { label: "1 uppercase letter (A–Z)", test: (password) => /[A-Z]/.test(password) },
-  { label: "1 lowercase letter (a–z)", test: (password) => /[a-z]/.test(password) },
-  { label: "1 number (0–9)", test: (password) => /[0-9]/.test(password) },
-  { label: "1 special character (!@#$)", test: (password) => /[^\p{L}\p{M}\p{N}]/u.test(password) },
-];
 
 /** A new password, with its rules ticked off as they are met. The form cannot be sent before all of them are. */
 export function NewPasswordField({ value, onChange, label = "Password", error, pill = false }: {

@@ -13,6 +13,7 @@ import {
   invitations, membershipRoles, memberships, organizations, rolePermissions, roles, users,
 } from "../db/schema/index.js";
 import { createOutbox, type Mailer } from "../mail.js";
+import { invitationEmail } from "../mail/template.js";
 import { findMember, type Member, outranks, type Power } from "./access.js";
 import { createCompany } from "./create-company.js";
 
@@ -339,11 +340,7 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
         });
         return { invitation: created!, company: company!.name };
       });
-      send({
-        to: input.email,
-        subject: `You are invited to join ${company}`,
-        text: `Open this link to join ${company}:\n${link("invitation", token)}\n\nIt works once, for 7 days. If you did not expect it, ignore this email.`,
-      });
+      send({ to: input.email, ...invitationEmail(company, link("invitation", token)) });
       return invitation;
     },
 

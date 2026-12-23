@@ -29,8 +29,9 @@ Everything named `VITE_*` is public, so no secret may go there.
 
 Run `npm run demo:seed` once in the parent folder. It fills a local database with the company Bifrost Freight. The button
 then signs in as an Auditor, who can look at everything and change nothing. `.env.development` holds the accounts, and only
-`npm run dev` reads that file, so a build has no demo button and no switcher. Set the values in a build only for a server that
-exists to be looked at, and never with a real account: anyone can read them in the page.
+`npm run dev` reads that file, so a build has no demo button and no switcher. For a public demo, set the values from
+`.env.production.example` in the build, and never a real account: anyone can read them in the page. On a public server only the
+Auditor has the public password, so there is nobody else to switch to.
 
 - **Viewing as** in the top bar changes to the Owner, the Admin, the Auditor or the Member with one click. Each change is a real
   `POST /v1/auth/login`. The session before it is ended, and everything that was loaded for the last person is dropped.
@@ -153,6 +154,8 @@ loses it, the system asks for reduced motion (then nothing moves), and the audit
 - **Errors** from inside the server show one general sentence. Builds have no source maps.
 
 ## Going to production
+
+The step-by-step checklist is in [`docs/deploy.md`](../docs/deploy.md). On Vercel, `vercel.json` does points 4 and 5. On another host:
 
 1. Build with `VITE_API_URL` set to the public HTTPS address of the API. The policy is built from it.
 2. Serve the app and the API from the same site, such as `app.example.com` and `api.example.com`. The refresh cookie
