@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { LoginMfaChallenge } from "../api/client";
 import { useApi, useMe, useSession } from "../api/context";
-import { biometricLabel, runPlatformBiometricAssertion } from "../lib/biometric";
+import { biometricLabel, isInAppBrowser, runPlatformBiometricAssertion } from "../lib/biometric";
 import { formatClock } from "../lib/format";
 import { usePageTitle } from "../lib/hooks";
 import { forgetLinkToken, linkToken } from "../lib/link-token";
@@ -98,6 +98,11 @@ export function LoginPage() {
               value={recoveryCode}
               onChange={(e) => setRecoveryCode(e.target.value)}
             />
+          )}
+          {!useRecovery && isInAppBrowser() && !mfaError && (
+            <p role="status" className="rounded-control border border-gold/40 bg-panel px-3.5 py-2.5 text-caption text-muted">
+              You appear to be inside an in-app browser (such as the Google app). For security, Apple blocks Passkeys and {label} in in-app views — open <strong className="text-ink">heimdall.fahimrafi.dev</strong> in <strong className="text-ink">Safari</strong> or <strong className="text-ink">Chrome</strong> to verify.
+            </p>
           )}
           <ErrorNote error={mfaError} />
           <Button type="submit" look="primary" className={WIDE} busy={mfaBusy} disabled={useRecovery && recoveryCode.trim().length < 8}>

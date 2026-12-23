@@ -40,6 +40,22 @@ export function biometricLabel(): string {
   return "Device Biometrics";
 }
 
+/**
+ * True when running inside a mobile in-app WebView (e.g., Google app, Instagram, WhatsApp, LinkedIn)
+ * where iOS/Android intentionally block WebAuthn / Passkeys for anti-phishing protection.
+ */
+export function isInAppBrowser(): boolean {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  if (/GSA\/|FBAN|FBAV|Instagram|LinkedInApp|Line\/|MicroMessenger|Snapchat|TikTok|Twitter/i.test(ua)) {
+    return true;
+  }
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  if (isIOS && /AppleWebKit/i.test(ua) && !/Safari|CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua)) {
+    return true;
+  }
+  return false;
+}
+
 /** True when this browser and device support built-in platform biometrics (Touch ID, Face ID, Fingerprint, Windows Hello). */
 export async function isBiometricAvailable(): Promise<boolean> {
   if (typeof window === "undefined" || !window.PublicKeyCredential || !navigator.credentials) return false;
@@ -94,6 +110,11 @@ export async function runPlatformBiometric(options: BiometricChallenge): Promise
       },
     });
   } catch (caught) {
+    if (isInAppBrowser()) {
+      throw new BiometricError(
+        `Passkeys and ${biometricLabel()} are blocked inside in-app browsers (such as the Google app or Instagram) for security. Open this page in Safari or Chrome instead.`,
+      );
+    }
     if (caught instanceof DOMException && caught.name === "NotAllowedError") {
       throw new BiometricError(`${biometricLabel()} verification was cancelled or timed out.`);
     }
@@ -152,6 +173,11 @@ export async function runPlatformBiometricAssertion(options: BiometricChallenge)
       },
     });
   } catch (caught) {
+    if (isInAppBrowser()) {
+      throw new BiometricError(
+        `Passkeys and ${biometricLabel()} are blocked inside in-app browsers (such as the Google app or Instagram) for security. Open this page in Safari or Chrome instead.`,
+      );
+    }
     if (caught instanceof DOMException && caught.name === "NotAllowedError") {
       throw new BiometricError(
         `No matching ${biometricLabel()} passkey was found on this device (or it was cancelled). On a new device, sign in with a recovery code below and register this device in Security & Sessions.`,
