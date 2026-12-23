@@ -116,15 +116,15 @@ function Footer() {
 }
 
 /**
- * Light on the left, a dark pillar on the right, and the gate standing in the wall between them. The words lie above
- * the drawing, and the drawing takes no clicks: only a circle inside the gate does, below the words.
+ * Unified atmospheric hero: the Bifrost floats inside a soft feathered twilight-and-champagne aura
+ * that blends smoothly into the page on both desktop and mobile with zero hard color seams.
  */
 function Hero({ console, signedIn }: { console: string; signedIn: boolean }) {
   const [pulse, setPulse] = useState(0);
   const fire = () => setPulse((n) => n + 1);
   return (
     <section className="relative overflow-clip lg:grid lg:min-h-[max(660px,min(100dvh,1100px))] lg:items-center">
-      <div data-theme="dark" className="vault pointer-events-none hidden! lg:absolute! lg:inset-y-0 lg:right-0 lg:block! lg:w-[35%]" aria-hidden />
+      <div className="hero-aura-desktop pointer-events-none hidden lg:absolute lg:inset-0 lg:block" aria-hidden />
       <div className="pointer-events-none relative z-20 mx-auto w-full max-w-[1920px] px-safe pt-32 lg:px-[clamp(28px,4.4vw,96px)]! lg:py-28 *:pointer-events-auto *:w-fit">
         <p className="mb-5 text-caption font-bold tracking-[0.16em] text-brass">ENTERPRISE ZERO-TRUST PLATFORM</p>
         <h1 className="text-hero whitespace-nowrap lg:text-[clamp(35px,3.72vw,82px)]"><span className="block">Every Action Verified.</span>{" "}<span className="accent mt-[0.06em] block text-[1.34em]! leading-[1]!">Every Gate Guarded.</span></h1>
@@ -136,17 +136,17 @@ function Hero({ console, signedIn }: { console: string; signedIn: boolean }) {
         </div>
         <p className="mt-8 max-w-full text-caption font-semibold tracking-[0.07em] text-faint lg:max-w-[42vw]">TRUSTED BY SECURITY-FIRST ENTERPRISE INFRASTRUCTURES · <span className="whitespace-nowrap">SHA-256 · RLS</span></p>
       </div>
-      {/* On a phone the wall lies flat: light above, dark below, and the gate across the edge. */}
-      <div className="pointer-events-none relative h-[clamp(430px,116vw,640px)] lg:absolute lg:inset-0 lg:h-auto">
-        <div data-theme="dark" data-wall="dark" className="vault absolute! inset-x-0 top-[40%] bottom-0 lg:hidden!" aria-hidden />
+      {/* Seamless blended aura behind the Bifrost on mobile and desktop — no harsh rectangle cut. */}
+      <div className="pointer-events-none relative h-[clamp(420px,112vw,620px)] lg:absolute lg:inset-0 lg:h-auto">
+        <div className="hero-aura-mobile absolute inset-0 lg:hidden" aria-hidden />
         <Aperture state="idle" pulse={pulse} beam mode="hero" yaw={0.62} room={0.22} className="absolute! inset-x-0 top-0 bottom-[72px] lg:inset-y-0 lg:right-0 lg:left-[42%]" />
         <div className="pointer-events-auto absolute top-[calc(50%-36px)] left-1/2 z-10 size-[min(44vw,240px)] -translate-1/2 cursor-pointer rounded-full lg:top-1/2 lg:left-[71%] lg:size-[min(17vw,34dvh)]" data-testid="gate-target" onClick={fire} aria-hidden title="Fire Bifrost Pulse" />
-        <div data-theme="dark" className="pointer-events-auto absolute bottom-5 left-1/2 z-20 -translate-x-1/2 text-ink lg:bottom-[max(28px,5dvh)] lg:left-[82.5%] xl:left-[80%]"><PulseButton onFire={fire} /></div>
+        <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 -translate-x-1/2 text-ink lg:bottom-[max(28px,5dvh)] lg:left-[82.5%] xl:left-[80%]"><PulseButton onFire={fire} /></div>
         <div className="absolute bottom-[max(32px,6dvh)] left-[47%] z-10 hidden flex-col items-start gap-2.5 lg:flex">
           <Pill label="SHA-256 Chain" value="Verified" /><Pill label="Multi-Tenant RLS" value="Active" />
         </div>
         <Lines />
-        <span data-theme="dark" aria-hidden className="data absolute top-1/2 right-2.5 z-10 hidden -translate-y-1/2 tracking-[0.2em] whitespace-nowrap text-ink/40! [writing-mode:vertical-rl] lg:block">HEIMDALL // ZERO TRUST PROTOCOL // ARCHITECTURE</span>
+        <span aria-hidden className="data absolute top-1/2 right-2.5 z-10 hidden -translate-y-1/2 tracking-[0.2em] whitespace-nowrap text-ink/45 [writing-mode:vertical-rl] lg:block">HEIMDALL // ZERO TRUST PROTOCOL // ARCHITECTURE</span>
       </div>
     </section>
   );
@@ -160,9 +160,9 @@ const Pill = ({ label, value }: { label: string; value: string }) => (
 
 /** Fine lines with small labels, as on an instrument. They name what the code does, and measure nothing. */
 const Lines = () => (
-  <div data-theme="dark" aria-hidden className="absolute inset-y-0 right-0 hidden w-[17%] text-ink/70 xl:block">
+  <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[17%] text-muted xl:block">
     {[["top-[15%]", "GENESIS", "HEAD"], ["bottom-[25%]", "PREV_HASH", "HASH"]].map(([place, from, to]) => (
-      <div key={place} className={`absolute right-[24%] left-[4%] ${place} flex items-center gap-3`}><span className="data">{from}</span><span className="h-px flex-1 bg-gradient-to-r from-white/30 to-champagne/50" /><span className="data">{to}</span></div>
+      <div key={place} className={`absolute right-[24%] left-[4%] ${place} flex items-center gap-3`}><span className="data">{from}</span><span className="h-px flex-1 bg-gradient-to-r from-line-strong/70 to-champagne/60" /><span className="data">{to}</span></div>
     ))}
   </div>
 );

@@ -52,8 +52,9 @@ describe("the published page", () => {
     expect(icons).toEqual(["/favicon.ico", "/favicon-96.png", "/favicon.svg"]);
     for (const icon of icons) expect(existsSync(file(icon))).toBe(true);
     expect(sizeOf(file("/favicon-96.png"))).toEqual([96, 96]);
+    expect(sizeOf(file("/heimdall-logo.png"))).toEqual([128, 128]);
     expect(readFileSync(file("/favicon.ico")).readUInt32BE(0)).toBe(0x00000100);
-    expect(readdirSync("public").sort()).toEqual(["favicon-96.png", "favicon.ico", "favicon.svg", "og-card.jpg", "robots.txt", "sitemap.xml", "theme.js"]);
+    expect(readdirSync("public").sort()).toEqual(["favicon-96.png", "favicon.ico", "favicon.svg", "heimdall-logo.png", "og-card.jpg", "robots.txt", "sitemap.xml", "theme.js"]);
   });
 
   it("describes the software for machines, and claims no ratings that nobody gave", () => {

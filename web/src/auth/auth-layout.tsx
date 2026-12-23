@@ -22,7 +22,7 @@ const CAPTION: Record<Exclude<ApertureState, "idle">, string> = {
 };
 const PROOFS = ["SHA-256 Verified", "RLS Isolated", "HMAC Anchored"];
 
-/** The gate on its dark stage, beside a light form. It reacts to typing and to what the server answers. */
+/** Unified atmospheric gateway: the Bifrost and the form share one seamlessly blended canvas on desktop and mobile. */
 export function AuthLayout() {
   const [gate, setGate] = useState<{ state: ApertureState; charge: number }>({ state: "idle", charge: 0 });
   const { state } = gate;
@@ -32,33 +32,36 @@ export function AuthLayout() {
   // On a phone the button is below the gate, which would then fire out of sight.
   useEffect(() => { if (state === "open" && !still) window.scrollTo({ top: 0, behavior: "smooth" }); }, [state, still]);
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
-      <aside data-theme="dark" className="vault flex h-[clamp(200px,30dvh,300px)] flex-col overflow-hidden lg:sticky! lg:top-0 lg:h-dvh">
-        <Aperture {...gate} warm={pathname === "/register"} room={0.3} className="absolute! inset-0 max-lg:top-4! lg:bottom-14!" />
-        <Link to="/" aria-label="Heimdall, back to the start page" className="absolute top-[max(8px,env(safe-area-inset-top))] left-4 z-10 flex min-h-11 items-center text-ink md:left-8 lg:top-7 lg:left-10"><BrandLogo size={30} withName /></Link>
-        <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-4 px-4 lg:bottom-9">
-          <p role="status" className="min-h-9">
-            {state !== "idle" && <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1a1c2b]/90 px-4 py-1.5 text-center text-caption text-ink"><LottieIndicator state={state} size={18} />{CAPTION[state]}</span>}
-          </p>
-          <ul className="hidden flex-wrap justify-center gap-2 lg:flex" aria-label="How the data is protected">
-            {PROOFS.map((proof) => <li key={proof} className="flex items-center gap-2 rounded-full border border-white/12 bg-[#1a1c2b]/70 px-4 py-1.5 text-caption text-muted"><span aria-hidden className="size-1.5 rounded-full bg-champagne" />{proof}</li>)}
-          </ul>
-        </div>
-      </aside>
-      <main className="flex min-w-0 flex-col px-safe pb-safe">
-        <div className="flex items-center justify-end gap-1 py-3 lg:py-5">
+    <div className="auth-canvas flex min-h-dvh flex-col">
+      <header className="relative z-20 flex items-center justify-between gap-3 px-safe pt-[max(12px,env(safe-area-inset-top))] pb-2 lg:px-10 lg:pt-6">
+        <Link to="/" aria-label="Heimdall, back to the start page" className="flex min-h-11 items-center text-ink"><BrandLogo size={30} withName /></Link>
+        <div className="flex items-center gap-1">
           <Link to="/#architecture" className={QUIET}>Documentation</Link>
           <ThemeToggle className="rounded-full!" />
         </div>
-        <div className="flex flex-1 flex-col items-center justify-start gap-5 py-4 lg:justify-center">
+      </header>
+      <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-rows-[auto_1fr] lg:grid-cols-[1.05fr_1fr] lg:grid-rows-1 lg:items-center">
+        <aside className="relative isolate flex h-[clamp(210px,28dvh,275px)] flex-col items-center justify-center overflow-visible lg:sticky lg:top-16 lg:h-[calc(100dvh-5.5rem)]">
+          <div aria-hidden className="gate-aura pointer-events-none absolute inset-0 m-auto size-[min(78vw,320px)] rounded-full lg:size-[min(42vw,560px)]" />
+          <Aperture {...gate} warm={pathname === "/register"} room={0.28} className="absolute! inset-0 max-lg:bottom-6! lg:bottom-16!" />
+          <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-4 lg:bottom-8">
+            <p role="status" className="min-h-9">
+              {state !== "idle" && <span className="liquid-glass liquid-solid inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-center text-caption font-medium text-ink"><LottieIndicator state={state} size={18} />{CAPTION[state]}</span>}
+            </p>
+            <ul className="hidden flex-wrap justify-center gap-2 lg:flex" aria-label="How the data is protected">
+              {PROOFS.map((proof) => <li key={proof} className="liquid-glass flex items-center gap-2 rounded-full px-4 py-1.5 text-caption font-medium text-muted"><span aria-hidden className="size-1.5 rounded-full bg-champagne" />{proof}</li>)}
+            </ul>
+          </div>
+        </aside>
+        <main className="flex min-w-0 flex-col items-center justify-start gap-5 px-safe pt-2 pb-safe lg:justify-center lg:py-8">
           {status === "unreachable" && <Offline />}
           <div className="panel w-full max-w-[500px] rounded-[24px]! p-6 shadow-[0_1px_2px_rgb(20_18_36/0.04),0_28px_70px_rgb(20_18_36/0.1)]! sm:p-10">
             {ENTRANCES.some(({ to }) => to === pathname) && <Tabs />}
             <Outlet context={setGate satisfies SetGate} />
           </div>
           <Link to="/" className={QUIET}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to overview</Link>
-        </div>
-      </main>
+        </main>
+      </div>
       {/* The gate opens after 0.85 s, and its light carries the person into the dashboard. */}
       {state === "open" && !still && <div className="portal max-lg:[--from-y:16%] lg:[--from-x:25%]" style={{ animationDelay: `${GATE_MS - 400}ms` }} data-live aria-hidden />}
     </div>

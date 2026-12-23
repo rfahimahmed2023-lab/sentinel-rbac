@@ -41,12 +41,12 @@ export function OverviewPage() {
     <div className="space-y-8 md:space-y-10">
       <BiometricSetupBanner />
       <section aria-label="Chain integrity" className="panel grid overflow-hidden lg:grid-cols-[6fr_7fr]">
-        <div data-theme="dark" className="vault h-[340px] sm:h-[420px] lg:h-auto lg:min-h-[480px]">
+        <div className="panel-gate-stage relative isolate h-[340px] sm:h-[420px] lg:h-auto lg:min-h-[480px]">
           <Aperture state={state} pulse={pulse} beam={state !== "locked"} mode="free" yaw={0.55} room={0.22} className="absolute! inset-0 bottom-14!" />
           <div className="absolute top-[calc(50%-28px)] left-1/2 z-10 size-[clamp(120px,16vw,240px)] -translate-1/2 cursor-pointer rounded-full" data-testid="gate-target" onClick={fire} aria-hidden />
           <div className="absolute bottom-5 left-1/2 z-20 -translate-x-1/2"><PulseButton onFire={fire} /></div>
         </div>
-        <div className="flex flex-col justify-center gap-8 border-t border-line p-6 sm:p-8 lg:border-t-0 lg:border-l xl:p-12">
+        <div className="flex flex-col justify-center gap-8 border-t border-line/70 p-6 sm:p-8 lg:border-t-0 lg:border-l xl:p-12">
           <div className="space-y-3" aria-live="polite">
             <h1 className={`text-title ${result?.tone === "threat" && !pending ? "text-threat" : ""}`}>{mayRead ? <>Chain <Accent>{word}</Accent></> : <>Welcome <Accent>Back.</Accent></>}</h1>
             {mayRead && <div className="flex min-h-8 items-center">{pending ? <span className="flex items-center gap-2.5 text-cell font-semibold"><Orb size={28} />Checking every event</span> : result ? <Badge tone={result.tone}><Dot tone={result.tone} live={state === "verified"} />{result.title}</Badge> : <Badge tone="threat">The check did not finish</Badge>}</div>}
