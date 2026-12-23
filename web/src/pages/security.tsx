@@ -1,14 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Laptop, Smartphone, Trash2, Upload } from "lucide-react";
-import { type DragEvent, type FormEvent, useRef, useState } from "react";
+import { Laptop, Smartphone } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import { ApiError } from "../api/client";
-import { useApi, useHealth, useMe, useOwnMembership, useSessions, useSetAvatar } from "../api/context";
+import { useApi, useHealth, useMe, useSessions } from "../api/context";
 import type { Session } from "../api/types";
-import { RoleBadge } from "../brand/role-badge";
 import { describeDevice, formatAgo, formatClock, formatTime, visible } from "../lib/format";
 import { useCountdown, usePageTitle } from "../lib/hooks";
-import { mainRole } from "../lib/permissions";
-import { squarePicture } from "../lib/picture";
 import { Accent, Badge, Dot, PageHeader } from "../ui/bits";
 import { Button } from "../ui/button";
 import { AlertDialog } from "../ui/dialog";
@@ -20,60 +17,9 @@ export function SecurityPage() {
   usePageTitle("Security & sessions");
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title={<>Active <Accent>Sessions.</Accent></>} actions={<Health />}>Your own profile, devices and password. These apply to every company you belong to.</PageHeader>
-      <Profile />
+      <PageHeader title={<>Active <Accent>Sessions.</Accent></>} actions={<Health />}>Your devices and your password. Both apply to every company you belong to.</PageHeader>
       <div className="grid items-start gap-10 xl:grid-cols-[1fr_440px]"><Devices /><ChangePassword /></div>
     </div>
-  );
-}
-
-/** Click or drop. The picture is cropped and shrunk in the browser, so only a small square ever leaves it. */
-function Profile() {
-  const { data } = useMe();
-  const own = useOwnMembership();
-  const save = useSetAvatar();
-  const input = useRef<HTMLInputElement>(null);
-  const [preparing, setPreparing] = useState(false);
-  const [over, setOver] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const user = data?.user;
-  const busy = preparing || save.isPending;
-
-  async function take(file: File | undefined) {
-    if (!file || busy) return;
-    setProblem(null);
-    setPreparing(true);
-    try { save.mutate(await squarePicture(file)); } catch (error) { setProblem(error instanceof Error ? error.message : "That did not work."); }
-    setPreparing(false);
-  }
-  const holdsFile = (event: DragEvent) => event.dataTransfer.types.includes("Files");
-  return (
-    <section aria-labelledby="profile-title" className={`panel spot p-6 transition-colors duration-150 ${over ? "border-champagne! bg-hover!" : ""}`}
-      onDragOver={(event) => { if (holdsFile(event)) { event.preventDefault(); setOver(true); } }}
-      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}
-      onDrop={(event) => { if (holdsFile(event)) { event.preventDefault(); setOver(false); void take(event.dataTransfer.files[0]); } }}>
-      <h2 id="profile-title" className="text-section">Profile &amp; Identity</h2>
-      <div className="mt-5 flex flex-col gap-5 md:flex-row md:items-center">
-        {!user ? <span className="skeleton size-16 rounded-full!" /> : (
-          <div className="flex min-w-0 flex-1 items-center gap-5">
-            <UserAvatar name={user.name} url={user.avatarUrl} size={64} />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="truncate text-[18px] font-semibold">{user.name}</span>{own && <Badge tone="gold"><RoleBadge role={mainRole(own)} /></Badge>}</div>
-              <div className="truncate text-cell font-medium text-muted">{user.email}</div>
-            </div>
-          </div>
-        )}
-        <div className="flex flex-col gap-2 md:items-end">
-          <div className="flex flex-wrap gap-2.5">
-            <Button busy={busy} disabled={!user} onClick={() => input.current?.click()}>{!busy && <Upload className="size-4" aria-hidden />}Upload Photo</Button>
-            {user?.avatarUrl && <Button look="ghost" disabled={busy} onClick={() => { setProblem(null); save.mutate(null); }}><Trash2 className="size-4" aria-hidden />Remove</Button>}
-          </div>
-          <p className="text-caption font-medium text-muted">{over ? "Drop it here." : "Or drop a picture here. It is cropped to a square before it is sent."}</p>
-        </div>
-        <input ref={input} type="file" accept="image/*" aria-label="Profile photo" className="sr-only" tabIndex={-1} onChange={(event) => { void take(event.target.files?.[0]); event.target.value = ""; }} />
-      </div>
-      <ErrorNote error={problem ? null : save.error} className="mt-3">{problem}</ErrorNote>
-    </section>
   );
 }
 

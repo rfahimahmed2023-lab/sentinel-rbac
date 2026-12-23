@@ -1,6 +1,7 @@
 import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, StepUpCancelled } from "../api/client";
-import { useApi } from "../api/context";
+import { useApi, useMe } from "../api/context";
+import { demoAccounts, demoPassword } from "../lib/demo";
 import { formatClock } from "../lib/format";
 import { useCountdown } from "../lib/hooks";
 import { Button } from "../ui/button";
@@ -59,6 +60,8 @@ function StepUpDialog({ onDone, onCancel }: { onDone: () => void; onCancel: () =
   const [error, setError] = useState<unknown>(null);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const locked = useCountdown(lockedUntil);
+  const email = useMe().data?.user.email;
+  const demo = demoAccounts().some((account) => account.email === email) && demoPassword();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -80,6 +83,7 @@ function StepUpDialog({ onDone, onCancel }: { onDone: () => void; onCancel: () =
       <form onSubmit={submit} className="contents">
         <ModalBody className="space-y-4">
           <p className="text-muted">Sensitive actions need a fresh password check. One check covers you for 5 minutes.</p>
+          {demo && <p className="rounded-control border border-line bg-hover px-4 py-2.5 text-cell text-muted">Every demo account has the same public password: <span className="data text-ink">{demo}</span></p>}
           <Field label="Password" type="password" autoComplete="current-password" required maxLength={128} data-autofocus
             value={password} onChange={(event) => { setPassword(event.target.value); if (!locked) setLockedUntil(null); }} error={problem} />
         </ModalBody>

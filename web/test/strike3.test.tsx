@@ -179,7 +179,7 @@ describe("profile photos", () => {
     const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done, type, quality) => done(new Blob([new Uint8Array(quality! > 0.6 ? 60_000 : 900)], { type: type! })));
     vi.stubGlobal("createImageBitmap", async () => ({ width: 1600, height: 1000, close() {} }));
     const server = fakeApi();
-    const { user } = await open("/security");
+    const { user } = await open("/profile");
     const card = within(await screen.findByRole("region", { name: "Profile & Identity" }));
     await card.findByText("Me Myself");
     expect(card.queryByRole("button", { name: "Remove" })).toBeNull();
@@ -189,7 +189,7 @@ describe("profile photos", () => {
     const sent = server.sent("PATCH", "/me/avatar")[0]!.body!.avatarUrl as string;
     expect(sent).toMatch(/^data:image\/webp;base64,/);
     expect(sent.length).toBeLessThan(2000); // The first tries were too large.
-    await waitFor(() => expect(document.querySelectorAll(`img[src="${sent}"]`)).toHaveLength(4)); // Card, two devices, sidebar.
+    await waitFor(() => expect(document.querySelectorAll(`img[src="${sent}"]`)).toHaveLength(2)); // Card and sidebar.
     await user.click(card.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(document.querySelectorAll("img[data-testid=avatar]")).toHaveLength(0));
     expect(server.sent("DELETE", "/me/avatar")).toHaveLength(1);

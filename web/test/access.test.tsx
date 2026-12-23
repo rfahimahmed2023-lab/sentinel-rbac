@@ -57,7 +57,7 @@ describe("what each role sees", () => {
     const { user } = await open("/rbac");
     const row = (await screen.findByText("members.remove")).closest("tr")!;
     expect(within(row).getAllByText(/^(Allowed|Refused)$/).map((cell) => cell.textContent)).toEqual(["Allowed", "Allowed", "Refused", "Refused"]);
-    await user.click(screen.getByRole("button", { name: "JSON" }));
+    await user.click(screen.getByRole("button", { name: "JSON policy" }));
     await user.click(screen.getByRole("button", { name: "Auditor" }));
     const policy = JSON.parse(screen.getByLabelText("policy for Auditor", { selector: "pre" }).textContent!);
     expect(policy).toMatchObject({ role: "auditor", default: "deny", tenant: { name: "Northwind" } });

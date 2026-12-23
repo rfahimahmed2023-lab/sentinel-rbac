@@ -81,6 +81,8 @@ export function machined(color: string, { repeat = [1, 1], depth = 0.5, roughnes
 /** The three materials that the gate and the audit chain are made of. PNG files in src/brand/art replace the drawn scratches in both. */
 export const satinTitanium = (repeat: [number, number]) => machined("#a3a9b5", { repeat, depth: 0.32, roughness: 0.36 });
 export const champagneGold = (repeat: [number, number]) => machined("#dcb06a", { repeat, depth: 0.28, roughness: 0.27 });
+/** Fine-blasted metal without scratches, for blocks. On flat faces the scratches would look like the grain of wood. */
+export const smooth = (color: string, roughness: number, emissive = "#000000") => new MeshPhysicalMaterial({ color, emissive, metalness: 0.88, roughness, clearcoat: 0.25, clearcoatRoughness: 0.35 });
 /** Clear, with a bright edge. It does not bend what lies behind it, which would cost a second picture of the whole scene. */
 export function opticalGlass() {
   const glass = new MeshPhysicalMaterial({

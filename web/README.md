@@ -21,15 +21,22 @@ Open the app at `localhost`, not `127.0.0.1`. The API accepts one origin only.
 | --- | --- |
 | `VITE_API_URL` | The API. `http://localhost:3000` if it is not set |
 | `VITE_DEMO_EMAIL`, `VITE_DEMO_PASSWORD` | The account behind "Explore Live Demo". The button is hidden if they are not set |
+| `VITE_DEMO_ACCOUNTS` | One demo account for each role, as `owner:<email>,admin:<email>`, all with the password above. They fill the role switcher. Without it there is no switcher |
 
 Everything named `VITE_*` is public, so no secret may go there.
 
 ### The live demo
 
 Run `npm run demo:seed` once in the parent folder. It fills a local database with the company Bifrost Freight. The button
-then signs in as an Auditor, who can look at everything and change nothing. `.env.development` holds the account, and only
-`npm run dev` reads that file, so a build has no demo button. Set both values in a build only for a server that exists to be
-looked at, and never with a real account: anyone can read them in the page.
+then signs in as an Auditor, who can look at everything and change nothing. `.env.development` holds the accounts, and only
+`npm run dev` reads that file, so a build has no demo button and no switcher. Set the values in a build only for a server that
+exists to be looked at, and never with a real account: anyone can read them in the page.
+
+- **Viewing as** in the top bar changes to the Owner, the Admin, the Auditor or the Member with one click. Each change is a real
+  `POST /v1/auth/login`. The session before it is ended, and everything that was loaded for the last person is dropped.
+- **Test Unauthorized Action** is there for the Auditor and the Member. It sends an invitation that their role may not send. The
+  server answers 403 and records it, and the bell of the Owner, the Admin and the Auditor counts one more alert. This is the only
+  place where the app sends a request that it knows will be refused, so the browser console shows that 403.
 
 ## Layout
 
@@ -38,7 +45,7 @@ looked at, and never with a real account: anyone can read them in the page.
 | `src/api/client.ts` | Holds the tokens. Refresh, password check and errors |
 | `src/api/context.tsx` | Every query and change, each tied to the active company and a permission |
 | `src/auth/` | Sign-in, registration, invitation and reset pages, and the password prompt |
-| `src/shell/` | Navigation, company switcher, search and command palette, chain check |
+| `src/shell/` | Navigation, company switcher, search and command palette, chain check, alert bell, demo switcher |
 | `src/pages/` | One file per screen |
 | `src/three/` | The gate (`aperture`), the audit chain (`chain`), and the light, metal and glass they share. Each has an SVG version, shown first and wherever 3D is off |
 | `src/lib/permissions.ts` | What each permission means, and a copy of the API's rank rule |
@@ -54,7 +61,7 @@ looked at, and never with a real account: anyone can read them in the page.
 | --- | --- |
 | `/` | The landing page. It asks the API for nothing |
 | `/login`, `/register` and the other pages before sign-in | They also open while the API is down, with a note |
-| `/overview`, `/tenants`, `/rbac`, `/team`, `/audit`, `/security` | The dashboard. `/members` leads to `/team` |
+| `/overview`, `/tenants`, `/rbac`, `/team`, `/audit`, `/profile`, `/security` | The dashboard. `/members` leads to `/team` |
 
 `/audit?event=42` opens one event and `/audit?actor=<user id>` shows one person's trail.
 
@@ -64,7 +71,28 @@ colors, which is how the dark panels in the light pages work.
 The fonts are Syne, Instrument Serif, Plus Jakarta Sans and JetBrains Mono. They are part of the build and are not
 loaded from Google, because the Content Security Policy allows no other host. No text is smaller than 14 px.
 
+### Liquid Glass
+
+`.liquid-glass`, `.liquid-pill-track` and `.liquid-pill-thumb` in `src/styles.css` make the clear pills. `Segments` in
+`src/ui/bits.tsx` is the row of choices with a thumb that slides on a spring. Browsers without `backdrop-filter`, and people who
+ask their system for less transparency, get a solid surface.
+
+### The alert bell
+
+Everyone with `audit.read` has it. An alert is any event that is a warning, critical, failed or denied. The bell looks through the
+100 newest events every 15 seconds, while the page is visible and the access token is fresh, so a page that is left open does
+not keep its session alive. The number counts the alerts of the last 24 hours that were not seen since the page was loaded.
+**Inspect in 3D Chain** opens the event on the audit page.
+
+### Privacy and Terms
+
+The two sheets in the footer are in `src/pages/legal.tsx`. They describe what the code does. They are not legal advice, so
+have them checked before real customers sign up.
+
 ## The gate
+
+The gate has two stages. `mode="portal"` stands on a pedestal beside the sign-in form, with dark glass and a lit rim, and its blades
+close only on a refusal. `mode="hero"` floats over a ring in the floor of the landing page. The overview shows it without a stage.
 
 `src/three/fire.ts` holds the timing. The core flares at 0 s, the beam fires at 0.35 s, the blades open at 0.85 s, and
 the sequence ends at 1.35 s. A successful sign-in waits for the end before it opens the dashboard. With reduced motion

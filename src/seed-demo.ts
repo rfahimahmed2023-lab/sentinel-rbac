@@ -2,20 +2,25 @@
  * Fills a demo company through the real API, for "Explore Live Demo" on the start page. For local use only:
  * its password is public, so it refuses to run in production or against a database on another machine.
  */
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createAnchorService } from "./anchor/service.js";
 import { createAuditService } from "./audit/service.js";
 import { createAuthService } from "./auth/service.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
+import { users } from "./db/schema/index.js";
 import { createApp } from "./http/app.js";
 import type { Mail } from "./mail.js";
 import { createOrganizationService } from "./orgs/service.js";
 import { anchorStoreFor } from "./wiring.js";
 
-/** The visitor's account. It can look at everything and change nothing. web/.env.development holds the same two values. */
+/** One account for each role. web/.env.development holds the same addresses and password, for the role switcher. */
+const OWNER = { email: "fahim@heimdall.example", name: "Fahim Ahmed Rafi" };
+/** Where "Explore Live Demo" begins. It can look at everything and change nothing. */
 const VISITOR = { email: "demo@heimdall.example", name: "Demo Visitor" };
 const PASSWORD = "explore-heimdall-demo";
+/** The Owner that earlier versions of this file made. */
+const FORMER_OWNER_EMAIL = "astrid@heimdall.example";
 
 const config = loadConfig();
 if (config.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(config.DATABASE_URL).hostname)) {
@@ -54,12 +59,14 @@ const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKi
 async function seed() {
   const visitor = browser("198.51.100.24", MAC);
   const tried = await visitor<{ accessToken?: string }>("POST", "/auth/login", { email: VISITOR.email, password: PASSWORD }, false);
-  if (tried.accessToken) return console.log(`The demo company is already there. Sign in as ${VISITOR.email}.`);
+  if (tried.accessToken) {
+    const renamed = await db.update(users).set(OWNER).where(eq(users.email, FORMER_OWNER_EMAIL)).returning({ id: users.id });
+    return console.log(`The demo company is already there${renamed.length ? `, and its Owner is now ${OWNER.name}` : ""}. Sign in as ${VISITOR.email}.`);
+  }
 
   const owner = browser("203.0.113.7", MAC);
-  const ownerEmail = "astrid@heimdall.example";
-  await owner("POST", "/auth/register", { email: ownerEmail, name: "Astrid Lindqvist", password: PASSWORD, organizationName: "Bifrost Freight" });
-  const { organizationId } = await owner<{ organizationId: string }>("POST", "/auth/verify-email", { token: inbox.get(ownerEmail), password: PASSWORD });
+  await owner("POST", "/auth/register", { ...OWNER, password: PASSWORD, organizationName: "Bifrost Freight" });
+  const { organizationId } = await owner<{ organizationId: string }>("POST", "/auth/verify-email", { token: inbox.get(OWNER.email), password: PASSWORD });
   await owner("POST", "/auth/step-up", { password: PASSWORD });
   const company = `/orgs/${organizationId}`;
   const { roles } = await owner<{ roles: { id: string; systemRole: string }[] }>("GET", `${company}/roles`);

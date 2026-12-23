@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useActiveCompany, useAnchor, useHealth, useLatestEvents, usePermissions, useSession } from "../api/context";
 import { PERMISSIONS } from "../api/types";
 import { useStepUp } from "../auth/step-up";
-import { count, formatAgo, formatClock } from "../lib/format";
+import { count, formatAgo, formatClock, isAlert } from "../lib/format";
 import { useCountdown, usePageTitle } from "../lib/hooks";
 import { explain, useVerify, useVerifyOnArrival } from "../shell/verify";
 import { Aperture, type ApertureState } from "../three/aperture";
@@ -133,7 +133,7 @@ const Reading = ({ label, children }: { label: string; children: ReactNode }) =>
 
 function RecentAlerts() {
   const { data, error, refetch } = useLatestEvents(50);
-  const alerts = data?.filter((event) => event.severity !== "info" || event.outcome !== "success").slice(0, 5);
+  const alerts = data?.filter(isAlert).slice(0, 5);
   return (
     <section className="space-y-5">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-4">

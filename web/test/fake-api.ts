@@ -30,20 +30,24 @@ export interface Call { method: string; path: string; headers: Headers; body: Re
 type Answer = { status?: number; body?: unknown; headers?: Record<string, string> };
 export const refusal = (status: number, code: string, message = "Refused.", headers = {}): Answer => ({ status, body: { error: { code, message } }, headers });
 
+/** The four accounts of the demo company. A sign-in as one of them changes who the server answers. */
+export const DEMO = (Object.keys(GRANTS) as SystemRole[]).map((role) => ({ role, id: `demo-${role}`, name: `Demo ${role}`, email: `demo-${role}@example.com` }));
+
 /** Stands in for the backend behind fetch, with its tokens, one-use refresh cookie and step-up rule. */
 export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) {
+  let me = { role, id: "me", name: "Me Myself", email: "me@example.com" };
   const calls: Call[] = [];
   const overrides = new Map<string, (call: Call) => Answer | undefined>();
   let cookie = signedIn;
   let issued = 0;
-  let live = new Set<string>();
+  let live = new Map<string, typeof me>();
   let organizationId = COMPANY.id;
   const events = [event(3, { action: "members.removed", severity: "warning" }), event(2), event(1)];
   const members = [person("me", "Me Myself", role), person("ann", "Ann Admin", "admin"), person("max", "Max Member", "member"), person("sue", "Sue Suspended", "member", "suspended")];
 
   const token = () => {
     const accessToken = `access-${++issued}`;
-    live.add(accessToken);
+    live.set(accessToken, me);
     return { body: { accessToken, expiresIn: 900, organizationId } };
   };
   let avatarUrl: string | null = null;
@@ -60,13 +64,19 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
     if (key === "POST /v1/auth/login") {
       if (body?.password !== PASSWORD) return refusal(401, "invalid_credentials", "The email or password is incorrect.");
       cookie = true;
+      me = DEMO.find(({ email }) => email === body.email) ?? me;
       return token();
     }
     if (key === "POST /v1/auth/logout") { cookie = false; return { status: 204 }; }
     if (/register|forgot|reset/.test(key)) return { status: 202, body: {} };
-    if (!live.has(call.headers.get("Authorization")?.replace("Bearer ", "") ?? "")) return refusal(401, "not_signed_in");
+    const caller = live.get(call.headers.get("Authorization")?.replace("Bearer ", "") ?? "");
+    if (!caller) return refusal(401, "not_signed_in");
+    if (key === "POST /invitations" && !GRANTS[caller.role].includes("members.invite")) {
+      events.unshift(event(events[0]!.sequence + 1, { action: "access.denied", severity: "warning", outcome: "denied", actorId: caller.id, createdAt: new Date().toISOString(), changes: { permission: "members.invite", reason: "missing_permission" } }));
+      return refusal(403, "forbidden");
+    }
     switch (key) {
-      case "GET /v1/auth/me": return { body: { user: { id: "me", email: "me@example.com", name: "Me Myself", avatarUrl }, organizations: [COMPANY, OTHER], activeOrganizationId: organizationId } };
+      case "GET /v1/auth/me": return { body: { user: { id: caller.id, email: caller.email, name: caller.name, avatarUrl }, organizations: [COMPANY, OTHER], activeOrganizationId: organizationId } };
       case "POST /v1/auth/step-up": return body?.password === PASSWORD ? { body: { stepUpToken: "step-up-secret", expiresIn: 300 } } : refusal(403, "wrong_password", "The password is incorrect.");
       case "POST /v1/auth/switch-organization": organizationId = body!.organizationId as string; return token();
       case "PATCH /v1/auth/me/avatar": members[0]!.avatarUrl = avatarUrl = body!.avatarUrl as string; return { body: { avatarUrl } };
@@ -74,7 +84,7 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
       case "GET /v1/auth/sessions": return { body: { sessions: [
         { id: "s1", ip: "10.0.0.1", userAgent: "Mozilla/5.0 (Macintosh; Mac OS X) Chrome/140", createdAt: "2026-12-20T10:00:00Z", lastSeenAt: "2026-12-20T10:00:00Z", current: true },
         { id: "s2", ip: "10.0.0.2", userAgent: "Mozilla/5.0 (iPhone) Safari/600", createdAt: "2026-12-20T10:00:00Z", lastSeenAt: "2026-12-20T10:00:00Z", current: false }] } };
-      case "GET /me/permissions": return { body: { permissions: GRANTS[role] } };
+      case "GET /me/permissions": return { body: { permissions: GRANTS[caller.role] } };
       case "GET /roles": return { body: { roles: ROLES } };
       case "GET /members": return { body: { members, next: null } };
       case "GET /invitations": return { body: { invitations: [] } };
@@ -105,7 +115,7 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
     calls, events, members,
     sent: (method: string, end: string) => calls.filter((call) => call.method === method && call.path.split("?")[0]!.endsWith(end)),
     on: (key: string, handler: (call: Call) => Answer | undefined) => overrides.set(key, handler),
-    expireAccessTokens: () => { live = new Set(); },
-    endSession: () => { live = new Set(); cookie = false; },
+    expireAccessTokens: () => { live = new Map(); },
+    endSession: () => { live = new Map(); cookie = false; },
   };
 }

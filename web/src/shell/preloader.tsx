@@ -15,7 +15,7 @@ export function Preloader() {
     return () => clearTimeout(timer);
   }, []);
   if (!shown) return null;
-  const word = "font-display text-[clamp(28px,10vw,150px)] leading-none font-extrabold tracking-[-0.04em]";
+  const word = "font-serif text-[clamp(56px,14vw,210px)] leading-none";
   return (
     <div className="boot pointer-events-none fixed inset-0 z-[70] flex flex-col items-center justify-center bg-canvas" data-testid="preloader" data-live aria-hidden>
       {["top-5 left-5", "top-5 right-5", "bottom-5 left-5", "bottom-5 right-5"].map((corner) => (
@@ -23,8 +23,8 @@ export function Preloader() {
       ))}
       <BrandLogo size={36} />
       <div className="relative mt-6">
-        <div className={`${word} boot-hollow`}>HEIMDALL</div>
-        <div className={`${word} boot-solid absolute inset-0 text-ink`}>HEIMDALL</div>
+        <div className={`${word} boot-hollow`}>Heimdall</div>
+        <div className={`${word} boot-solid absolute inset-0 text-brand`}>Heimdall</div>
       </div>
       <div className="mt-8 flex items-center gap-4">
         <span className="data text-muted">[ BIFROST_GATE ]</span>

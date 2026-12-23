@@ -10,9 +10,9 @@ const VERTEX = /* glsl */ `
 
 const SHARED = /* glsl */ `
   precision highp float;
-  uniform float uTime, uFlow, uEnergy, uScan, uAlarm, uSurge, uShock, uIgnite, uWarm, uFlash, uHead, uTail, uRest;
+  uniform float uTime, uFlow, uEnergy, uScan, uAlarm, uSurge, uShock, uIgnite, uWarm, uFlash, uHead, uTail, uRest, uGlass;
   uniform vec2 uSize;
-  uniform vec3 uCyan, uViolet, uMagenta, uGold, uCrimson;
+  uniform vec3 uCyan, uViolet, uMagenta, uGold, uCrimson, uChampagne;
 
   float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float noise(vec3 p) {
@@ -50,12 +50,38 @@ const LIGHT_ONLY = /* glsl */ `
     #include <colorspace_fragment>
     gl_FragColor.a = min(max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), 1.0);`;
 
-/** The lens behind the blades: deep glass with a small white heart. Smooth, with no grain in it. */
-const CORE = /* glsl */ `${SHARED}
+/** Cyan at the upper left, then violet, then champagne gold at the lower right, and the same way back. No seam and no wedges. */
+const RIM_HUE = /* glsl */ `
+  vec3 rimHue(float angle) {
+    float t = 0.5 - 0.5 * cos(angle - 2.35 - 0.25 * sin(uTime * 0.18));
+    vec3 hue = mix(uCyan, uViolet, smoothstep(0.02, 0.5, t));
+    hue = mix(hue, uChampagne, smoothstep(0.5, 0.96, t));
+    return mix(mix(hue, uChampagne, uWarm * 0.6), uCrimson, uAlarm);
+  }`;
+
+/** The lens behind the blades: deep glass with a small white heart. Smooth, with no grain in it. As a portal it is dark glass with light only at its rim. */
+const CORE = /* glsl */ `${SHARED}${RIM_HUE}
   varying vec2 at;
   void main() {
     float r = length(at) / 1.75;
     float angle = atan(at.y, at.x);
+    if (uGlass > 0.5) {
+      vec3 hue = rimHue(angle);
+      float edge = max(0.0, 1.0 - r);
+      float glow = (exp(-edge * 30.0) * 0.8 + exp(-edge * 8.0) * 0.27 + exp(-edge * 2.6) * 0.06) * uEnergy;
+      // Two wide, faint bands of the studio, as a pane reflects them.
+      float slant = at.x * 0.42 + at.y;
+      float sheen = smoothstep(0.35, 0.9, slant) * (1.0 - smoothstep(1.0, 1.5, slant)) * 0.05 + smoothstep(-1.0, -0.8, slant) * (1.0 - smoothstep(-0.72, -0.5, slant)) * 0.025;
+      float behind = fract((angle - uTime * 5.0) / 6.2832);
+      float lit = exp(-r * r * (9.0 - uIgnite * 6.0)) * uIgnite * 0.9 + uSurge * exp(-r * r * 3.0) * 0.8;
+      vec3 light = hue * glow * (1.0 + uAlarm * 0.5 * sin(uTime * 5.0)) + vec3(0.62, 0.72, 1.0) * sheen;
+      light += vec3(1.0, 0.95, 0.85) * pow(behind, 9.0) * exp(-edge * 7.0) * uScan * 0.8;
+      light += mix(hue, vec3(1.0), 0.6) * lit + vec3(1.0, 0.98, 0.93) * uFlash * (0.72 - r * 0.4);
+      float body = mix(0.66, 0.9, smoothstep(0.2, 1.0, r));
+      gl_FragColor = vec4(vec3(0.007, 0.009, 0.022) + light, min(1.0, max(body, max(light.r, max(light.g, light.b)))));
+      #include <colorspace_fragment>
+      return;
+    }
     vec2 way = vec2(cos(angle), sin(angle));
     float sway = noise(vec3(way * 0.8, uFlow * 0.3)) - 0.5;
     vec3 tint = prism((angle + 1.1 * r) / 6.2832 + sway * 0.4 - uTime * 0.03);
@@ -74,7 +100,7 @@ const CORE = /* glsl */ `${SHARED}
   }`;
 
 /** What spills out in front: the coloured rim of the opening, a soft halo, the filaments of ignition and the shock wave. */
-const FLARE = /* glsl */ `${SHARED}
+const FLARE = /* glsl */ `${SHARED}${RIM_HUE}
   varying vec2 at;
   void main() {
     float r = length(at);
@@ -85,6 +111,8 @@ const FLARE = /* glsl */ `${SHARED}
     vec3 line = exp(-pow(split * 60.0, vec3(2.0)));
     vec3 color = (prism(turn) * 0.75 + 0.25) * line * (0.95 + uIgnite) * uEnergy;
     color += prism(turn + 0.06) * (exp(-abs(r - 1.71) * 9.0) * 0.4 + exp(-r * 1.7) * 0.2 * uEnergy);
+    // The portal keeps a thin line and a short, soft edge. Nothing spills over the metal.
+    color = mix(color, rimHue(angle) * (line * 0.55 + exp(-abs(r - 1.71) * 11.0) * 0.26) * uEnergy, uGlass);
     float pulled = 0.0;
     if (uIgnite > 0.001) pulled = threads(angle, r, 2.8, 3.4, uTime * 3.4, 4.0);
     pulled *= uIgnite * smoothstep(0.25, 0.7, r) * (1.0 - smoothstep(2.3, 3.0, r)) * 1.2;
@@ -118,7 +146,7 @@ const BEAM = /* glsl */ `${SHARED}
     vec3 hue = mix(uCyan, uViolet, smoothstep(0.02, 0.32, along));
     hue = mix(hue, uGold, smoothstep(0.3, 0.72, along));
     hue = mix(mix(hue, uGold, uWarm * 0.6), uCrimson, uAlarm);
-    float sheath = exp(-abs(y) * 26.0) * 0.5 + exp(-abs(y) * 7.0) * 0.13;
+    float sheath = exp(-abs(y) * 26.0) * 0.5 + exp(-abs(y) * 8.0) * 0.06;
     vec3 color = (line * mix(hue, vec3(1.0), 0.72) * 1.5 + hue * sheath) * power;
     color *= smoothstep(0.0, 0.05, along) * (1.0 - smoothstep(0.86, 1.0, along));
     gl_FragColor = vec4(color, 1.0);${LIGHT_ONLY}
@@ -138,25 +166,69 @@ const RING = /* glsl */ `${SHARED}
     gl_FragColor = vec4(color * shown, 1.0);${LIGHT_ONLY}
   }`;
 
+const FLAT_VERTEX = /* glsl */ `
+  varying vec2 at;
+  void main() { at = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+/** The quiet floor that the portal stands on: a fine grid that fades into the dark, and the shadow under the pedestal. */
+const FLOOR = /* glsl */ `${SHARED}
+  varying vec2 at;
+  void main() {
+    vec2 cell = abs(fract(at / 0.8 - 0.5) - 0.5) / (fwidth(at / 0.8) * 1.1);
+    float grid = 1.0 - min(min(cell.x, cell.y), 1.0);
+    float far = length(at * vec2(0.75, 1.0));
+    float shown = 1.0 - smoothstep(1.6, 6.2, far);
+    vec2 foot = abs(at) - vec2(2.2, 1.0);
+    float shade = exp(-max(length(max(foot, 0.0)), 0.0) * 2.2);
+    vec3 pool = mix(uViolet, uChampagne, smoothstep(-2.0, 2.6, at.x)) * exp(-dot(at * vec2(0.42, 0.62), at * vec2(0.42, 0.62))) * 0.09 * uEnergy;
+    vec3 color = vec3(0.0052, 0.006, 0.0125) * (1.0 - shade * 0.7) + mix(pool, uCrimson * 0.05, uAlarm) + vec3(0.32, 0.37, 0.58) * grid * 0.11 * (1.0 - shade * 0.6);
+    gl_FragColor = vec4(color, shown);
+    #include <colorspace_fragment>
+  }`;
+
+/** What the polished plate below the start page's gate reflects: the gate as a soft band of light, in line with it. */
+const PLATE = /* glsl */ `${SHARED}
+  uniform float uYaw;
+  varying vec2 at;
+  void main() {
+    float along = at.x * cos(uYaw) - at.y * sin(uYaw);
+    float across = at.x * sin(uYaw) + at.y * cos(uYaw);
+    float r = length(at);
+    vec3 hue = mix(mix(uCyan, uViolet, smoothstep(-1.2, 0.0, along)), uChampagne, smoothstep(0.0, 1.2, along));
+    float band = exp(-across * across * 9.0) * (1.0 - smoothstep(0.7, 1.55, abs(along)));
+    float ring = exp(-abs(r - 1.7) * 14.0) * 0.1;
+    vec3 color = (hue * band * (0.12 + uSurge * 0.5 + uIgnite * 0.25) + uChampagne * ring * (1.0 + uSurge)) * uEnergy;
+    gl_FragColor = vec4(color * (1.0 - smoothstep(1.86, 1.96, r)), 1.0);${LIGHT_ONLY}
+  }`;
+
+/** The shadow around the plate, on a light wall as on a dark one. */
+const SHADOW = /* glsl */ `
+  precision highp float;
+  varying vec2 at;
+  void main() { gl_FragColor = vec4(0.02, 0.022, 0.05, 0.34 * exp(-pow(max(0.0, length(at) - 1.5) * 1.9, 2.0)) * (1.0 - smoothstep(2.4, 3.2, length(at)))); }`;
+
 export const BEAM_LENGTH = 6.6;
 export const BEAM_WIDTH = 1.3;
 
 /** All layers read the same values, so one update moves them together. */
-export function bifrost() {
+export function bifrost(portal = false) {
   const uniforms = {
     uTime: { value: 0 }, uFlow: { value: 0 }, uEnergy: { value: 0.8 }, uScan: { value: 0 }, uAlarm: { value: 0 }, uSurge: { value: 0 }, uShock: { value: 0 },
-    uIgnite: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uHead: { value: 0 }, uTail: { value: 0 }, uRest: { value: 0 }, uSize: { value: new Vector2(1, 1) },
-    uCyan: { value: new Color(PRISM[0]) }, uViolet: { value: new Color(PRISM[1]) }, uMagenta: { value: new Color(PRISM[2]) }, uGold: { value: new Color(PRISM[3]) }, uCrimson: { value: new Color("#EF4444") },
+    uIgnite: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uHead: { value: 0 }, uTail: { value: 0 }, uRest: { value: 0 }, uGlass: { value: 0 }, uSize: { value: new Vector2(1, 1) },
+    uCyan: { value: new Color(PRISM[0]) }, uViolet: { value: new Color(PRISM[1]) }, uMagenta: { value: new Color(PRISM[2]) }, uGold: { value: new Color(PRISM[3]) }, uCrimson: { value: new Color("#EF4444") }, uChampagne: { value: new Color("#E5B45C") },
   };
   const light = (vertexShader: string, fragmentShader: string, more = {}) => new ShaderMaterial({
     uniforms: { ...uniforms, ...more }, vertexShader, fragmentShader, transparent: true, depthWrite: false, depthTest: false, side: DoubleSide, blending: AdditiveBlending, premultipliedAlpha: true,
   });
   return {
     uniforms,
-    core: new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: CORE }),
+    core: new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: CORE, transparent: portal }),
     flare: light(VERTEX, FLARE),
     beam: light(STRIP_VERTEX, BEAM, { uWidth: { value: BEAM_WIDTH } }),
     halo: light(VERTEX, RING, { uAge: { value: 0 } }),
     wave: light(VERTEX, RING, { uAge: { value: 0 } }),
+    floor: new ShaderMaterial({ uniforms, vertexShader: FLAT_VERTEX, fragmentShader: FLOOR, transparent: true, depthWrite: false }),
+    plate: light(FLAT_VERTEX, PLATE, { uYaw: { value: 0 } }),
+    shadow: new ShaderMaterial({ vertexShader: FLAT_VERTEX, fragmentShader: SHADOW, transparent: true, depthWrite: false }),
   };
 }

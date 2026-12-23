@@ -36,7 +36,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const { onSubmit, submit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), { lockKey: email.trim().toLowerCase(), password, opens: true });
   return (
-    <AuthCard title="Enter the" accent="Gate." intro={state?.note ?? "Sign in with your work email and password."} footer={<>New to Heimdall? <TextLink to="/register" replace>Create Account</TextLink></>}>
+    <AuthCard title="Enter the" accent="Gate." intro={state?.note ?? "Sign in with your work email and password."}>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Email" icon={Mail} type="email" name="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" icon={LockKeyhole} type="password" name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -66,7 +66,7 @@ export function RegisterPage() {
   if (sent) return <CheckEmail email={form.email} what="a link to confirm it. The link works for 24 hours" />;
   const passwordError = leaked(code, error);
   return (
-    <AuthCard title="Create your" accent="Company." intro="You become its first Owner. Everyone else joins by invitation." footer={<>Already have an account? <TextLink to="/login" replace>Sign In</TextLink></>}>
+    <AuthCard title="Create your" accent="Company." intro="You become its first Owner. Everyone else joins by invitation.">
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Your name" icon={UserRound} autoComplete="name" required maxLength={100} value={form.name} onChange={set("name")} />
         <Field label="Company name" icon={Building2} autoComplete="organization" required maxLength={100} value={form.organizationName} onChange={set("organizationName")} />

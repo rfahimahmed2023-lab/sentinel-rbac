@@ -1,9 +1,9 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Color, ExtrudeGeometry, type Group, type InstancedMesh, MathUtils, type Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Shape } from "three";
-import { APERTURE_COLOR, type ApertureProps, type ApertureState, bladeAngle, BLADES, closedness, FlatAperture, NOTCHES, PIVOT } from "./aperture";
+import { Color, ExtrudeGeometry, type Group, type InstancedMesh, MathUtils, type Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Shape, TorusGeometry } from "three";
+import { APERTURE_COLOR, type ApertureProps, type ApertureState, bladeAngle, BLADES, CLAMPS, closedness, FlatAperture, NOTCHES, PIVOT, REACH } from "./aperture";
 import { BEAM_LENGTH, BEAM_WIDTH, bifrost } from "./bifrost";
-import { champagneGold, machined, satinTitanium, turnedRing } from "./metal";
+import { champagneGold, machined, satinTitanium, smooth, turnedRing } from "./metal";
 import { BEAM_AT, OPEN_AT } from "./fire";
 import { RUNES, STROKES } from "./runes";
 import Stage from "./stage";
@@ -12,7 +12,7 @@ const { clamp, damp, smoothstep } = MathUtils;
 const TEETH = 150;
 const TICKS = 60;
 const WAVE_SECONDS = 0.75;
-const CLAMPS = 6;
+const COGS = 84;
 const NOTCH = (Math.PI * 2) / TICKS;
 
 interface Mood { spin: number; energy: number; scan: number; alarm: number }
@@ -52,10 +52,10 @@ function bladeShape() {
 
 /**
  * An opened blade swings out past the housing, where a real one would slide inside it. This cuts it off there.
- * All blades share one turn, so one value is enough. Returns that value.
+ * All blades share one turn, so one value is enough. Returns that value, and the same one if it is asked twice.
  */
 function hideOutside(material: MeshStandardMaterial) {
-  const turn = { value: 0 };
+  const turn = (material.userData.turn ??= { value: 0 }) as { value: number };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTurn = turn;
     shader.vertexShader = shader.vertexShader.replace("void main() {", `uniform float uTurn;\nvarying vec2 inGate;\nvoid main() {
@@ -80,6 +80,24 @@ function clamp3d() {
   return new ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2 }).translate(0, 0, -0.15);
 }
 
+/** A block with cut edges. */
+function slab(width: number, height: number, depth: number, cut: number) {
+  const [w, h] = [width / 2 - cut, height / 2 - cut];
+  const shape = new Shape().moveTo(-w, -h).lineTo(w, -h).lineTo(w, h).lineTo(-w, h).closePath();
+  return new ExtrudeGeometry(shape, { depth: depth - 2 * cut, bevelEnabled: true, bevelSize: cut, bevelThickness: cut, bevelSegments: 1 }).translate(0, 0, cut - depth / 2);
+}
+
+/** The block that the portal rests in. Its top is cut out to the curve of the ring. */
+function cradle() {
+  const [reach, radius, depth, cut] = [1.22, 2.38, 0.92, 0.05];
+  const drop = Math.sqrt(radius ** 2 - reach ** 2);
+  const shape = new Shape();
+  shape.moveTo(-1.72, -2.92).lineTo(1.72, -2.92).lineTo(1.72, -2.76).lineTo(1.36, -1.98).lineTo(reach + 0.04, -1.98).lineTo(reach, -drop);
+  shape.absarc(0, 0, radius, Math.atan2(-drop, reach), Math.atan2(-drop, -reach), true);
+  shape.lineTo(-reach - 0.04, -1.98).lineTo(-1.36, -1.98).lineTo(-1.72, -2.76).closePath();
+  return new ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: cut, bevelThickness: cut, bevelSegments: 1, curveSegments: 40 }).translate(0, 0, -depth / 2);
+}
+
 /** Where the cursor is in the window, from -1 to 1. The drawing itself lets every click and movement through. */
 function useCursor() {
   const at = useRef({ x: 0, y: 0 });
@@ -92,7 +110,7 @@ function useCursor() {
 }
 
 /** The gate itself. Exported on its own so it can be drawn frame by frame. */
-export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1, yaw = 0.42, beam: always = false }: ApertureProps) {
+export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1, yaw = 0.42, beam: always = false, mode }: ApertureProps) {
   const { viewport, gl } = useThree();
   const cursor = useCursor();
   const all = useRef<Group>(null!);
@@ -100,6 +118,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
   const middle = useRef<Group>(null!);
   const blades = useRef<Group>(null!);
   const teeth = useRef<InstancedMesh>(null!);
+  const cogs = useRef<InstancedMesh>(null!);
   const ticks = useRef<InstancedMesh>(null!);
   const runes = useRef<InstancedMesh>(null!);
   const beam = useRef<Group>(null!);
@@ -109,18 +128,21 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
   const made = useMemo(() => ({
     bezel: turnedRing(2.05, 2.29, 0.2), gold: turnedRing(2, 2.05, 0.26, 0.012), dial: turnedRing(1.74, 1.985, 0.14), blade: bladeShape(),
     strip: strip(), clamp: clamp3d(), bolt: turnedRing(0.028, 0.07, 0.05, 0.01),
+    cradle: cradle(), plinth: slab(4.5, 0.24, 2.05, 0.045), inlay: slab(4.2, 0.022, 0.03, 0.004), well: turnedRing(1.36, 1.66, 0.1, 0.03), well2: turnedRing(1.02, 1.24, 0.1, 0.03), well3: turnedRing(0.7, 0.86, 0.1, 0.03),
+    disc: turnedRing(0.002, 1.95, 0.15, 0.04).rotateX(-Math.PI / 2), foot: turnedRing(0.002, 1.66, 0.1, 0.03).rotateX(-Math.PI / 2), hoop: new TorusGeometry(1.7, 0.017, 12, 160).rotateX(Math.PI / 2),
+    flat: new PlaneGeometry(14, 14).rotateX(-Math.PI / 2), base: smooth("#7b879f", 0.42), dark: smooth("#454c5f", 0.36), glow: new MeshBasicMaterial({ color: "#d8a04c", toneMapped: false }),
     knurl: new MeshStandardMaterial({ color: "#6f7683", metalness: 0.92, roughness: 0.4 }),
     titanium: satinTitanium([10, 1]), steel: machined("#5b6270", { repeat: [8, 1], roughness: 0.32 }),
-    champagne: champagneGold([12, 1]), bracket: champagneGold([1, 1]), iris: machined("#6d7585", { repeat: [0.7, 1.6], depth: 0.35, roughness: 0.3 }),
+    champagne: champagneGold([12, 1]), bracket: smooth("#e3c08a", 0.33, "#1d1508"), champagneFixed: champagneGold([4, 1]), iris: machined("#6d7585", { repeat: [0.7, 1.6], depth: 0.35, roughness: 0.3 }),
   }), []);
-  const energy = useMemo(bifrost, []);
+  const energy = useMemo(() => bifrost(mode === "portal"), [mode]);
   const turn = useMemo(() => hideOutside(made.iris), [made]);
   useEffect(() => () => {
     for (const thing of Object.values(made)) {
       if (thing instanceof MeshStandardMaterial) { thing.normalMap?.dispose(); thing.roughnessMap?.dispose(); }
       thing.dispose();
     }
-    for (const material of [energy.core, energy.flare, energy.beam, energy.halo, energy.wave]) material.dispose();
+    for (const material of [energy.core, energy.flare, energy.beam, energy.halo, energy.wave, energy.floor, energy.plate, energy.shadow]) material.dispose();
   }, [made, energy]);
 
   useEffect(() => {
@@ -131,6 +153,13 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
       at.rotation.set(0, 0, angle);
       at.updateMatrix();
       teeth.current.setMatrixAt(i, at.matrix);
+    }
+    for (let i = 0; i < COGS; i++) {
+      const angle = (i / COGS) * Math.PI * 2;
+      at.position.set(1.735 * Math.cos(angle), 1.735 * Math.sin(angle), 0);
+      at.rotation.set(0, 0, angle);
+      at.updateMatrix();
+      cogs.current.setMatrixAt(i, at.matrix);
     }
     for (let i = 0; i < TICKS; i++) {
       // Clockwise from the top, the way a dial is read.
@@ -153,7 +182,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
       runes.current.setColorAt(i, RUNE_DIM);
     });
     at.scale.set(1, 1, 1);
-    runes.current.instanceMatrix.needsUpdate = teeth.current.instanceMatrix.needsUpdate = ticks.current.instanceMatrix.needsUpdate = true;
+    runes.current.instanceMatrix.needsUpdate = teeth.current.instanceMatrix.needsUpdate = cogs.current.instanceMatrix.needsUpdate = ticks.current.instanceMatrix.needsUpdate = true;
   }, []);
 
   const lit = Math.min(charge, NOTCHES);
@@ -164,7 +193,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
     ticks.current.instanceColor!.needsUpdate = true;
   }, [lit]);
 
-  const now = useRef({ ...MOOD.idle, closed: 0.9, speed: 0, turn: 0, notch: 0, kick: 0, shock: 0, warm: 0, runes: 0, stage: "" });
+  const now = useRef({ ...MOOD.idle, closed: mode === "portal" ? -1.5 : 0.9, speed: 0, turn: 0, notch: 0, kick: 0, shock: 0, warm: 0, runes: 0, stage: "" });
   const accent = useMemo(() => new Color(APERTURE_COLOR.idle), []);
   const wanted = useMemo(() => new Color(), []);
   useEffect(() => {
@@ -201,11 +230,12 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
     const blast = shot?.stage === "open";
     const [stiffness, drag] = slam && !shot ? [620, 21] : blast ? [170, 15] : shot ? [420, 34] : [70, 15];
     for (let step = 0; step < 2; step++) {
-      m.speed += ((closedness(state, lit, shot?.stage) - m.closed) * stiffness - m.speed * drag) * (dt / 2);
+      m.speed += ((closedness(state, lit, shot?.stage, mode) - m.closed) * stiffness - m.speed * drag) * (dt / 2);
       m.closed += m.speed * (dt / 2);
     }
     if (m.closed > 1.02) { m.closed = 1.02; m.speed *= -0.35; }
     turn.value = bladeAngle(m.closed);
+    blades.current.visible = m.closed > -1.3;
     for (const one of blades.current.children) one.children[0]!.rotation.z = turn.value;
 
     // The gate stands at an angle, and turns to face the person it lets in.
@@ -213,8 +243,12 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
     m.kick = damp(m.kick, 0, 7, dt);
     all.current.rotation.z = Math.sin(m.kick * 9) * m.kick * 0.035;
     all.current.position.z = -m.kick * 0.18;
-    all.current.rotation.y = damp(all.current.rotation.y, facing + cursor.current.x * 0.12, fire ? 7 : 3, dt);
-    all.current.rotation.x = damp(all.current.rotation.x, -cursor.current.y * 0.09 - 0.05, 3, dt);
+    // What stands on a pedestal turns with the cursor, but hardly leans.
+    const standing = mode === "portal";
+    all.current.rotation.y = damp(all.current.rotation.y, facing + cursor.current.x * (standing ? 0.07 : 0.12), fire ? 7 : 3, dt);
+    all.current.rotation.x = damp(all.current.rotation.x, standing ? 0.07 - cursor.current.y * 0.015 : -cursor.current.y * 0.09 - 0.05, 3, dt);
+    u.uGlass.value = Number(standing);
+    energy.plate.uniforms.uYaw!.value = all.current.rotation.y;
     if (m.shock > 0) m.shock = m.shock > 1 ? 0 : m.shock + dt / WAVE_SECONDS;
 
     // A slow breath while waiting, and a steady warm one while the gate is armed.
@@ -258,9 +292,29 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
     gold.emissiveIntensity = 0.1 + full * 0.25 + m.alarm * 0.35 + u.uIgnite.value * 0.6 + (state === "armed" ? 0.15 + breath : 0);
   });
 
-  const fit = Math.min(viewport.width, viewport.height) / (4.7 * (1 + room));
+  const [top, bottom] = REACH[mode ?? "free"];
+  const fit = Math.min(viewport.width / 4.7, viewport.height / (top - bottom)) / (1 + room);
+  const lift = -(top + bottom) / 2 * fit;
   return (
-    <group ref={all} scale={fit}>
+    <>
+    {mode === "portal" && <mesh geometry={made.flat} material={energy.floor} position-y={lift - 3.18 * fit} scale={fit} rotation-y={yaw} renderOrder={-2} />}
+    {mode === "hero" && (
+      <group position-y={lift - 2.9 * fit} scale={fit}>
+        <mesh geometry={made.flat} material={energy.shadow} position-y={-0.2} renderOrder={-1} />
+        <mesh geometry={made.foot} material={made.champagneFixed} position-y={-0.12} /><mesh geometry={made.disc} material={made.dark} />
+        <mesh geometry={made.hoop} material={made.glow} position-y={0.08} />
+        <mesh geometry={made.flat} material={energy.plate} position-y={0.082} renderOrder={1} />
+      </group>
+    )}
+    <group ref={all} scale={fit} position-y={lift}>
+      {mode === "portal" && (
+        <group>
+          <mesh geometry={made.cradle} material={made.base} /><mesh geometry={made.plinth} material={made.base} position-y={-3.06} />
+          <mesh geometry={made.inlay} material={made.champagneFixed} position={[0, -3.06, 1.025]} />
+          {/* Rings that step back into the dark, seen through the glass. */}
+          {[made.well, made.well2, made.well3].map((ring, i) => <mesh key={i} geometry={ring} material={made.dark} position-z={-0.75 - i * 0.55} />)}
+        </group>
+      )}
       <group ref={outer}>
         <mesh geometry={made.bezel} material={made.titanium} />
         <instancedMesh ref={teeth} args={[undefined, undefined, TEETH]} material={made.knurl}><boxGeometry args={[0.055, 0.05, 0.17]} /></instancedMesh>
@@ -269,6 +323,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
       </group>
       <group ref={middle}>
         <mesh geometry={made.dial} material={made.steel} />
+        <instancedMesh ref={cogs} visible={mode !== "portal"} args={[undefined, undefined, COGS]} material={made.champagneFixed}><boxGeometry args={[0.085, 0.066, 0.1]} /></instancedMesh>
         <instancedMesh ref={runes} args={[undefined, undefined, STROKES.length]}><boxGeometry args={[1, 0.013, 0.006]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
       </group>
       <group ref={blades}>
@@ -279,7 +334,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
           </group>
         ))}
       </group>
-      <mesh position-z={-0.4} material={energy.core}><circleGeometry args={[1.8, 72]} /></mesh>
+      <mesh position-z={mode === "portal" ? -0.08 : -0.4} material={energy.core}><circleGeometry args={[1.8, 72]} /></mesh>
       <mesh position-z={0.2} material={energy.flare} renderOrder={5}><circleGeometry args={[3.7, 72]} /></mesh>
       {Array.from({ length: CLAMPS }, (_, i) => (
         <group key={i} rotation-z={((i + 0.5) / CLAMPS) * Math.PI * 2}>
@@ -293,6 +348,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
         <mesh ref={wave} material={energy.wave} renderOrder={8}><ringGeometry args={[0.5, 1.15, 96]} /></mesh>
       </group>
     </group>
+    </>
   );
 }
 

@@ -1,0 +1,42 @@
+import type { AuditEvent, Permission } from "../api/types";
+import { actionLabel } from "./format";
+
+/** What someone was refused, as the end of "Dev Raman tried to …". */
+const ATTEMPT: Record<Permission, string> = {
+  "org.read": "open the company", "org.manage": "change the company", "members.read": "see the members", "members.invite": "invite a person",
+  "members.update": "suspend or reactivate a member", "members.remove": "remove a member", "roles.read": "read the roles", "roles.manage": "change what a role allows",
+  "roles.assign": "change someone’s role", "audit.read": "read the audit log", "audit.export": "export the audit log",
+};
+const REFUSED: Record<string, string> = {
+  step_up_required: "tried a protected action without confirming the password",
+  target_not_below_actor: "tried to change someone of equal or higher rank",
+  role_not_below_actor: "tried to hand out a role of equal or higher rank",
+  not_an_owner: "tried to transfer the ownership without holding it",
+  last_owner: "tried to take away the last Owner",
+  wrong_company: "tried to reach another company",
+  switch_refused: "tried to switch to a company they are not in",
+  invitation_for_someone_else: "tried to use someone else’s invitation",
+};
+const DID: Record<string, string> = {
+  "auth.login_failed": "had a failed sign-in", "auth.login_locked": "was locked out after too many wrong passwords", "auth.step_up_failed": "entered a wrong password at a password check",
+  "auth.password_change_failed": "entered a wrong password while changing it", "auth.password_changed": "changed the password", "auth.password_reset": "reset the password",
+  "auth.refresh_token_reused": "had a session ended, because its cookie was used twice", "audit.exported": "exported the audit log",
+  "audit.chain_broken": "ran a check that found tampering", "audit.anchor_failed": "could not confirm the external anchor",
+  "members.roles_changed": "changed a member’s role", "members.suspended": "suspended a member", "members.reactivated": "reactivated a member", "members.removed": "removed a member",
+  "org.ownership_transferred": "transferred the ownership",
+};
+
+/** Looks up only what the table itself holds, and not words such as "constructor". */
+const find = (table: Record<string, string>, key: unknown) => (Object.hasOwn(table, String(key)) ? table[String(key)] : undefined);
+
+/** One alert as a sentence. Only words from this file are used, and never text from the log itself. */
+export function alertText(event: AuditEvent, person: string): string {
+  if (event.action === "access.denied") {
+    const { permission, reason } = event.changes;
+    const attempt = find(ATTEMPT, permission);
+    const tried = attempt ? `tried to ${attempt}` : find(REFUSED, reason) ?? "tried something the server does not allow";
+    return `${person} ${tried}. The server refused.`;
+  }
+  const did = find(DID, event.action);
+  return did ? `${person} ${did}.` : `${actionLabel(event.action)}: ${person}.`;
+}

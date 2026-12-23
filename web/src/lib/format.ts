@@ -82,9 +82,14 @@ const ACTIONS: Record<string, string> = {
 export const ACTION_NAMES = Object.keys(ACTIONS);
 export const actionLabel = (action: string) => ACTIONS[action] ?? action;
 
+/** Warnings, refusals, failed sign-ins and tampering: everything that a watchman would look up for. */
+export const isAlert = (event: AuditEvent) => event.severity !== "info" || event.outcome !== "success";
+/** The part of them that went wrong. A changed role is an alert, but no error. */
+export const isError = (event: AuditEvent) => event.severity === "critical" || event.outcome !== "success";
+
 export type Category = "all" | "alerts" | "roles";
 export const CATEGORIES: { id: Category; label: string; test: (event: AuditEvent) => boolean }[] = [
   { id: "all", label: "All Activity", test: () => true },
-  { id: "alerts", label: "Errors & Alerts", test: (e) => e.severity === "critical" || e.outcome !== "success" },
+  { id: "alerts", label: "Errors & Alerts", test: isAlert },
   { id: "roles", label: "Role Changes", test: (e) => /^(members|org)\./.test(e.action) },
 ];

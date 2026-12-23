@@ -13,6 +13,7 @@ import { AuditPage } from "./pages/audit";
 import { LandingPage } from "./pages/landing";
 import { MembersPage } from "./pages/members";
 import { OverviewPage } from "./pages/overview";
+import { ProfilePage } from "./pages/profile";
 import { RbacPage } from "./pages/rbac";
 import { SecurityPage } from "./pages/security";
 import { TenantsPage } from "./pages/tenants";
@@ -25,7 +26,14 @@ import { Empty } from "./ui/states";
 /** Everything except the router, so tests can bring their own. */
 export function App({ api, queryClient }: { api: ApiClient; queryClient: QueryClient }) {
   // Whoever signs in next must not see anything of the person before.
-  useEffect(() => api.subscribe(() => { if (api.getState().status !== "signed-in") queryClient.clear(); }), [api, queryClient]);
+  useEffect(() => {
+    let last = api.getState().account;
+    return api.subscribe(() => {
+      const { status, account } = api.getState();
+      if (status !== "signed-in" || account !== last) queryClient.clear();
+      last = account;
+    });
+  }, [api, queryClient]);
   return (
     <ApiContext value={api}>
       <QueryClientProvider client={queryClient}>
@@ -71,6 +79,7 @@ function Pages() {
         <Route path="team" element={<MembersPage />} />
         <Route path="members" element={<Navigate to="/team" replace />} />
         <Route path="audit" element={<AuditPage />} />
+        <Route path="profile" element={<ProfilePage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="*" element={<Empty title="Page not found">Choose a page from the navigation.</Empty>} />
       </Route>
@@ -81,13 +90,13 @@ function Pages() {
 const Centered = ({ children }: { children: ReactNode }) => <div className="flex min-h-dvh items-center justify-center">{children}</div>;
 
 function SignedInOnly() {
-  const { status, organizationId } = useSession();
+  const { status, organizationId, account } = useSession();
   const { pathname, search } = useLocation();
   if (status !== "signed-in") return <Navigate to="/login" replace state={pathname === "/overview" ? null : { from: pathname + search }} />;
   // Someone removed from their company can still pick or create another.
-  if (!organizationId && pathname !== "/tenants" && pathname !== "/security") return <Navigate to="/tenants" replace />;
-  // A new key per company clears every form, filter and open dialog on a switch.
-  return <Shell key={organizationId} />;
+  if (!organizationId && !["/tenants", "/profile", "/security"].includes(pathname)) return <Navigate to="/tenants" replace />;
+  // A new key per company and person clears every form, filter and open dialog on a switch.
+  return <Shell key={`${organizationId}:${account}`} />;
 }
 
 /** Holds the dashboard back until the gate has fired and opened. */

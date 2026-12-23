@@ -40,7 +40,7 @@ export function RbacPage() {
 
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title={<>Access <Accent>Control.</Accent></>} actions={<Segments label="View" value={shown} onChange={setView} options={[{ id: "visual", label: "Matrix" }, ...(several ? [{ id: "compare" as const, label: "Compare 2 Roles" }] : []), { id: "json", label: "JSON" }]} />}>
+      <PageHeader title={<>Access <Accent>Control.</Accent></>} actions={<Segments label="View" value={shown} onChange={setView} options={[{ id: "visual", label: "Visual" }, { id: "json", label: "JSON policy" }, ...(several ? [{ id: "compare" as const, label: "Compare 2 Roles" }] : [])]} />}>
         {mayRead === false ? "What your role allows here. Your role does not include seeing the others." : "What each role allows in this company. Anything not listed is refused."}
       </PageHeader>
       {error ? <ErrorPanel error={error} onRetry={() => { void mine.refetch(); void all.refetch(); }} />

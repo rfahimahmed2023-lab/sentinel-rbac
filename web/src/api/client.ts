@@ -22,6 +22,8 @@ export type SessionStatus = "loading" | "signed-out" | "signed-in" | "unreachabl
 export interface SessionState {
   status: SessionStatus;
   organizationId: string | null;
+  /** Goes up with each sign-in on this page, so that a different person in the same company starts from nothing. */
+  account: number;
   /** When the password check stops covering dangerous actions, in milliseconds since 1970. */
   steppedUpUntil: number | null;
 }
@@ -48,7 +50,7 @@ const EARLY_MS = 20_000;
 export function createApiClient(baseUrl: string) {
   let access: { token: string; expiresAt: number } | null = null;
   let stepUp: { token: string; expiresAt: number } | null = null;
-  let state: SessionState = { status: "loading", organizationId: null, steppedUpUntil: null };
+  let state: SessionState = { status: "loading", organizationId: null, account: 0, steppedUpUntil: null };
   let refreshing: Promise<void> | null = null;
   let askForPassword: (() => Promise<void>) | null = null;
   const listeners = new Set<() => void>();
@@ -129,9 +131,11 @@ export function createApiClient(baseUrl: string) {
   const stepUpToken = () => (stepUp && stepUp.expiresAt > Date.now() ? stepUp.token : null);
 
   async function authorized(path: string, options: RequestOptions): Promise<Response> {
-    const company = state.organizationId;
+    const { organizationId: company, account } = state;
     const attempt = async () => {
       const token = await freshAccessToken();
+      // A request that one person started must never be sent for the next one.
+      if (state.account !== account) throw new ApiError(409, "account_changed", "You signed in as someone else. Try again.");
       // Another tab may have switched company. The old path would be refused and logged as a denial.
       if (path.startsWith("/v1/orgs/") && state.organizationId !== company) {
         throw new ApiError(409, "company_changed", "You switched company in another tab. Try again.");
@@ -143,7 +147,7 @@ export function createApiClient(baseUrl: string) {
       if (options.stepUp && !stepUpToken()) await askForPassword?.();
       return await attempt();
     } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
+      if (!(error instanceof ApiError) || state.account !== account) throw error;
       if (error.code === "not_signed_in" && access) {
         await refresh();
         return attempt();
@@ -164,14 +168,26 @@ export function createApiClient(baseUrl: string) {
     if (data === "signed-in") {
       // Perhaps as someone else, so nothing from before may stay on screen.
       access = stepUp = null;
-      setState({ status: "loading", organizationId: null, steppedUpUntil: null });
+      setState({ status: "loading", organizationId: null, account: state.account + 1, steppedUpUntil: null });
     }
     refresh().catch(() => undefined);
   });
 
   async function signInWith(path: string, body: unknown) {
-    accept(await read<TokenResponse>(await send(path, { method: "POST", body })));
+    const tokens = await read<TokenResponse>(await send(path, { method: "POST", body }));
+    // The password check of the person before does not count for this one.
+    stepUp = null;
+    state = { ...state, account: state.account + 1 };
+    accept(tokens);
     tabs?.postMessage("signed-in" satisfies TabMessage);
+  }
+
+  /** Ends the session that an access token belongs to, without the cookie, which is already someone else's. */
+  async function endSessionOf(token: string) {
+    const headers = { Authorization: `Bearer ${token}` };
+    const { sessions } = await read<{ sessions: { id: string; current: boolean }[] }>(await send("/v1/auth/sessions", {}, headers));
+    const own = sessions.find(({ current }) => current);
+    if (own) await send(`/v1/auth/sessions/${own.id}`, { method: "DELETE" }, headers);
   }
 
   return {
@@ -185,6 +201,16 @@ export function createApiClient(baseUrl: string) {
 
     restore: () => refresh().catch(() => undefined),
     signIn: (body: { email: string; password: string }) => signInWith("/v1/auth/login", body),
+    /** Signs in as someone else in one step. If that fails, the person before stays signed in. */
+    async switchAccount(body: { email: string; password: string }) {
+      // A refresh that is still on its way would put the old cookie back.
+      await refreshing?.catch(() => undefined);
+      const before = access?.token;
+      await signInWith("/v1/auth/login", body);
+      if (before) await endSessionOf(before).catch(() => undefined);
+    },
+    /** Whether a request can go out without renewing the session. Background work must not keep an unattended session alive. */
+    isFresh: () => access !== null && access.expiresAt - EARLY_MS > Date.now(),
     verifyEmail: (body: { token: string; password: string }) => signInWith("/v1/auth/verify-email", body),
     async signOut() {
       await send("/v1/auth/logout", { method: "POST" });

@@ -1,4 +1,4 @@
-import { Building2, FileClock, LayoutDashboard, type LucideIcon, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
+import { Building2, FileClock, IdCard, LayoutDashboard, type LucideIcon, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
 import type { Permission } from "../api/types";
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; needs?: Permission }
@@ -14,6 +14,9 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   ] },
   { group: "Assurance", items: [
     { to: "/audit", label: "Audit Logs & 3D Chain", icon: FileClock, needs: "audit.read" },
+  ] },
+  { group: "Account", items: [
+    { to: "/profile", label: "Profile & Identity", icon: IdCard },
     { to: "/security", label: "Security & Sessions", icon: UserRoundCog },
   ] },
 ];

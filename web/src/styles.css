@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/syne";
+@import "@fontsource/instrument-serif/400.css";
 @import "@fontsource/instrument-serif/400-italic.css";
 @import "@fontsource-variable/plus-jakarta-sans";
 @import "@fontsource-variable/jetbrains-mono";
@@ -19,6 +20,10 @@
   --color-gold-strong: #6b4304;
   /* The metal itself, for borders and light. Too pale for text on white. */
   --color-champagne: #c89b4b;
+  /* The name beside the crest. A logotype, so it may be paler than text. */
+  --color-brand: #b58e4c;
+  /* The same gold, dark enough for small words on a light page. */
+  --color-brass: #856124;
   --color-verified: #04684c;
   --color-threat: #b0181c;
   --color-ink: #0e1018;
@@ -86,6 +91,16 @@
   --cta: linear-gradient(100deg, #10121e 34%, #4a3214 76%, #a06a14);
   --cta-ink: #fffaf0;
   --cta-edge: #2a2015;
+  /* Liquid Glass: a clear body, a bright rim, and light caught along the top edge. */
+  --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.66), rgb(255 255 255 / 0.5));
+  --glass-solid: rgb(255 253 249 / 0.9);
+  --glass-rim: rgb(255 255 255 / 0.45);
+  --glass-light: inset 0 1px 1px rgb(255 255 255 / 0.75), 0 8px 24px rgb(16 18 30 / 0.08);
+  --glass-edge: 0 0 0 1px rgb(16 18 30 / 0.07);
+  --track-fill: rgb(16 18 30 / 0.055);
+  --track-depth: inset 0 1px 3px rgb(16 18 30 / 0.1), 0 1px 0 rgb(255 255 255 / 0.7);
+  --thumb-fill: linear-gradient(180deg, #fff, rgb(255 255 255 / 0.78));
+  --thumb-light: inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -1px 1px rgb(200 155 75 / 0.16), 0 0 0 1px rgb(16 18 30 / 0.06), 0 4px 14px rgb(16 18 30 / 0.14);
 }
 
 /* Atmospheric Obsidian. On an element it makes a dark stage inside a light page. */
@@ -102,6 +117,8 @@
   --color-gold: #e5b45c;
   --color-gold-strong: #f3cb80;
   --color-champagne: #e5b45c;
+  --color-brand: #e5b45c;
+  --color-brass: #e5b45c;
   --color-verified: #34d399;
   --color-threat: #fb7f7f;
   --color-ink: #faf8f5;
@@ -124,6 +141,15 @@
   --cta: linear-gradient(180deg, #f3cb80, #dba043);
   --cta-ink: #17110a;
   --cta-edge: #f3cb80;
+  --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.06)), rgb(16 18 30 / 0.46);
+  --glass-solid: rgb(26 23 36 / 0.94);
+  --glass-rim: rgb(255 255 255 / 0.18);
+  --glass-light: inset 0 1px 1px rgb(255 255 255 / 0.22), 0 8px 24px rgb(0 0 0 / 0.34);
+  --glass-edge: 0 0 0 1px rgb(0 0 0 / 0.3);
+  --track-fill: rgb(255 255 255 / 0.06);
+  --track-depth: inset 0 1px 3px rgb(0 0 0 / 0.4), 0 1px 0 rgb(255 255 255 / 0.06);
+  --thumb-fill: linear-gradient(180deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.11));
+  --thumb-light: inset 0 1px 1px rgb(255 255 255 / 0.4), inset 0 -1px 1px rgb(229 180 92 / 0.2), 0 4px 14px rgb(0 0 0 / 0.4);
 }
 /* Tampering turns the gold light crimson. */
 html[data-mood="alert"] { --wash-gold: rgb(153 27 27 / 0.2); --wash-rose: rgb(153 27 27 / 0.24); }
@@ -175,6 +201,43 @@ html[data-theme="light"][data-mood="alert"] { --wash-gold: rgb(176 24 28 / 0.1);
   /* The blur makes each panel its own layer, so one with an open menu has to come forward. */
   &:has([aria-expanded="true"]) { z-index: 10; }
 }
+
+/* Liquid Glass. What lies below shows through, blurred and more colorful, so one bar can cross from a light wall to a dark one. */
+.liquid-glass {
+  border: 1px solid var(--glass-rim);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-light), var(--glass-edge);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(22px) saturate(185%);
+}
+/* For glass that carries sentences, which must stay easy to read over anything. */
+.liquid-solid { background: var(--glass-solid); }
+/* The groove that a choice slides in, and the drop of glass that slides. */
+.liquid-pill-track {
+  border: 1px solid var(--glass-rim);
+  background: var(--track-fill);
+  box-shadow: var(--track-depth);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(22px) saturate(185%);
+}
+.liquid-pill-thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  border: 1px solid var(--glass-rim);
+  border-radius: 999px;
+  background: var(--thumb-fill);
+  box-shadow: var(--thumb-light);
+}
+/* Where a browser or a person turns transparency off. */
+@supports not (backdrop-filter: blur(1px)) { .liquid-glass { background: var(--glass-solid); } }
+@media (prefers-reduced-transparency: reduce) { .liquid-glass { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* The name beside the crest. The hairline of its own color keeps this thin face clear at small sizes. */
+.wordmark { font-family: var(--font-serif); font-size: 26px; line-height: 1; letter-spacing: 0.005em; color: var(--color-brand); -webkit-text-stroke: 0.4px currentColor; transform: translateY(1px); }
+
+.alert-badge { animation: badge-in 420ms cubic-bezier(0.3, 1.8, 0.5, 1); }
+@keyframes badge-in { from { transform: scale(0); } }
 
 /* The quiet indigo room that the gate stands in: fine lines and no lamps. Use it with data-theme="dark". */
 @utility vault {

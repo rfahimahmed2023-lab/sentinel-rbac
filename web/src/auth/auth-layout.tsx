@@ -1,4 +1,5 @@
 import { ArrowLeft, CloudOff } from "lucide-react";
+import { motion } from "motion/react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useOutletContext } from "react-router";
 import { ApiError } from "../api/client";
@@ -9,7 +10,7 @@ import { useCountdown } from "../lib/hooks";
 import { useFlat } from "../lib/motion";
 import { Aperture, type ApertureState, NOTCHES } from "../three/aperture";
 import { GATE_MS } from "../three/fire";
-import { Accent, Dot } from "../ui/bits";
+import { Accent, Dot, SLIDE } from "../ui/bits";
 import { Button } from "../ui/button";
 import { ThemeToggle } from "../ui/theme-toggle";
 
@@ -33,7 +34,7 @@ export function AuthLayout() {
   return (
     <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
       <aside data-theme="dark" className="vault flex h-[clamp(200px,30dvh,300px)] flex-col overflow-hidden lg:sticky! lg:top-0 lg:h-dvh">
-        <Aperture {...gate} warm={pathname === "/register"} room={0.3} yaw={0.5} className="absolute! inset-0 max-lg:top-4! lg:bottom-14!" />
+        <Aperture {...gate} warm={pathname === "/register"} mode="portal" room={0.27} yaw={0.34} className="absolute! inset-0 max-md:-right-[26%]!" />
         <Link to="/" aria-label="Heimdall, back to the start page" className="absolute top-[max(8px,env(safe-area-inset-top))] left-4 z-10 flex min-h-11 items-center text-ink md:left-8 lg:top-7 lg:left-10"><BrandLogo size={30} withName /></Link>
         <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-4 px-4 lg:bottom-9">
           <p role="status" className="min-h-9">
@@ -52,13 +53,34 @@ export function AuthLayout() {
         </div>
         <div className="flex flex-1 flex-col items-center justify-start gap-5 py-4 lg:justify-center">
           {status === "unreachable" && <Offline />}
-          <div className="panel w-full max-w-[500px] rounded-[24px]! p-6 shadow-[0_1px_2px_rgb(20_18_36/0.04),0_28px_70px_rgb(20_18_36/0.1)]! sm:p-10"><Outlet context={setGate satisfies SetGate} /></div>
+          <div className="panel w-full max-w-[500px] rounded-[24px]! p-6 shadow-[0_1px_2px_rgb(20_18_36/0.04),0_28px_70px_rgb(20_18_36/0.1)]! sm:p-10">
+            {ENTRANCES.some(({ to }) => to === pathname) && <Tabs />}
+            <Outlet context={setGate satisfies SetGate} />
+          </div>
           <Link to="/" className={QUIET}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to overview</Link>
         </div>
       </main>
       {/* The gate opens after 0.85 s, and its light carries the person into the dashboard. */}
-      {state === "open" && !still && <div className="portal max-lg:[--from-y:16%] lg:[--from-x:25%]" style={{ animationDelay: `${GATE_MS - 400}ms` }} data-live aria-hidden />}
+      {state === "open" && !still && <div className="portal max-lg:[--from-y:16%] max-md:[--from-x:63%] lg:[--from-x:25%]" style={{ animationDelay: `${GATE_MS - 400}ms` }} data-live aria-hidden />}
     </div>
+  );
+}
+
+const ENTRANCES = [{ to: "/login", label: "Sign In" }, { to: "/register", label: "Create Account" }];
+
+/** Stays in place while the form below it changes, so the glass can slide from one side to the other. */
+function Tabs() {
+  const { pathname, state } = useLocation();
+  return (
+    <nav aria-label="Sign in or create an account" className="liquid-pill-track mb-8 grid grid-cols-2 rounded-full p-1">
+      {ENTRANCES.map(({ to, label }) => (
+        <Link key={to} to={to} replace state={state} aria-current={to === pathname ? "page" : undefined}
+          className={`relative isolate flex min-h-[46px] items-center justify-center rounded-full px-3 text-cell font-semibold whitespace-nowrap transition-colors duration-150 ${to === pathname ? "text-ink" : "text-muted hover:text-ink"}`}>
+          {to === pathname && <motion.span layoutId="entrance" transition={SLIDE} className="liquid-pill-thumb" />}
+          {label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -164,6 +186,6 @@ export const AuthCard = ({ title, accent, intro, children, footer }: { title: st
   </div>
 );
 
-export const TextLink = ({ to, state, replace = false, children }: { to: string; state?: unknown; replace?: boolean; children: ReactNode }) => (
-  <Link to={to} state={state} replace={replace} className="inline-flex min-h-11 items-center font-semibold text-ink underline decoration-line-strong underline-offset-4 hover:decoration-gold md:pointer-fine:min-h-0">{children}</Link>
+export const TextLink = ({ to, state, children }: { to: string; state?: unknown; children: ReactNode }) => (
+  <Link to={to} state={state} className="inline-flex min-h-11 items-center font-semibold text-ink underline decoration-line-strong underline-offset-4 hover:decoration-gold md:pointer-fine:min-h-0">{children}</Link>
 );

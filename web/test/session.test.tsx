@@ -62,7 +62,7 @@ describe("tokens", () => {
     await expect(api.call("/v1/auth/me")).rejects.toMatchObject({ code: "not_signed_in" });
     expect(await screen.findByRole("heading", { name: "Enter the Gate." })).toBeTruthy();
     expect(screen.queryByText("Max Member")).toBeNull();
-    expect(api.getState()).toEqual({ status: "signed-out", organizationId: null, steppedUpUntil: null });
+    expect(api.getState()).toEqual({ status: "signed-out", organizationId: null, account: 0, steppedUpUntil: null });
   });
 
   it("survive a lost connection", async () => {

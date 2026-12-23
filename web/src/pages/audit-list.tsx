@@ -23,7 +23,7 @@ export function usePeople() {
 }
 
 /** The picture beside the name. The server and visitors have none. */
-function usePictures() {
+export function usePictures() {
   const members = useMembers().data?.members;
   return (event: Pick<AuditEvent, "actorId">) => members?.find((member) => member.userId === event.actorId)?.avatarUrl;
 }

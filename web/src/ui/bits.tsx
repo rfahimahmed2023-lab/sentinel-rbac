@@ -111,16 +111,16 @@ export function Segments<Id extends string>({ label, value, options, onChange }:
 }) {
   const pill = useId();
   return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-linen p-1 [scrollbar-width:none]">
+    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto liquid-pill-track rounded-full p-1 [scrollbar-width:none]">
       {options.map((option) => (
         <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}
           className={`relative isolate min-h-[44px] shrink-0 rounded-full whitespace-nowrap px-4 text-cell font-semibold transition-colors duration-150 max-sm:px-3 md:pointer-fine:min-h-[38px] ${value === option.id ? "text-ink" : "text-muted hover:text-ink"}`}>
-          {value === option.id && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-[inherit] border border-champagne/50 bg-panel shadow-[0_2px_8px_rgb(20_18_36/0.08)]" />}
+          {value === option.id && <motion.span layoutId={pill} transition={SLIDE} className="liquid-pill-thumb" />}
           {option.label}
         </button>
       ))}
     </div>
   );
 }
-/** How a marker slides from one choice to the next. */
-export const SLIDE = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 } as const;
+/** How a marker slides from one choice to the next: quickly, and with a small overshoot, like a drop that settles. */
+export const SLIDE = { type: "spring", stiffness: 430, damping: 31, mass: 0.85 } as const;

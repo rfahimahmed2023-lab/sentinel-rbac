@@ -6,7 +6,7 @@ import {
 } from "../api/context";
 import type { AuditEvent, AuditFilters, Severity, Verification } from "../api/types";
 import { LottieIndicator } from "../brand/lottie-indicator";
-import { ACTION_NAMES, actionLabel, CATEGORIES, type Category, count, formatAgo, shortHash } from "../lib/format";
+import { ACTION_NAMES, actionLabel, CATEGORIES, type Category, count, formatAgo, isAlert, isError, shortHash } from "../lib/format";
 import { useMediaQuery, usePageTitle, useWide } from "../lib/hooks";
 import { useFlat } from "../lib/motion";
 import { briefly, simulateTamper } from "../lib/tamper";
@@ -74,6 +74,13 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
   const around = useEventsAround(data && wanted && !listed ? wanted : null).data;
   const linked = wanted ? listed ?? around?.find((event) => event.sequence === wanted) : undefined;
   const inspected = open ?? linked;
+  const found = linked?.sequence;
+  // An alert can name an event while the page is open and scrolled down to the list.
+  useEffect(() => {
+    if (found === undefined) return;
+    setOpen(null);
+    chain.current?.scrollIntoView?.({ block: "center" });
+  }, [found]);
   function close() {
     setOpen(null);
     if (params.has("event")) setParams((now) => { now.delete("event"); return now; }, { replace: true });
@@ -84,12 +91,12 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
     setOpen(event);
   }
   function clear() { setAction(""); setActorId(""); setSeverity(""); setFrom(""); setTo(""); }
-  const alerts = loaded.filter(CATEGORIES.find(({ id }) => id === "alerts")!.test).length;
+  const alerts = loaded.filter(isAlert).length;
   const active = Object.values(filters).filter(Boolean).length;
 
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title={TITLE}>{data ? summary(check?.result, alerts, loaded.length, hasNextPage) : "Loading the newest events."}</PageHeader>
+      <PageHeader title={TITLE}>{data ? summary(check?.result, loaded.filter(isError).length, loaded.length, hasNextPage) : "Loading the newest events."}</PageHeader>
       <div ref={chain} className="scroll-mt-24"><ChainPanel selected={inspected?.sequence ?? null} onSelect={setOpen} /></div>
 
       <section aria-label="Event stream" className="space-y-5">
@@ -139,9 +146,9 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
 }
 
 /** The line under the title. It counts only what a check has really covered, and says where the errors were counted. */
-function summary(result: Verification | undefined, alerts: number, loaded: number, more: boolean): string {
+function summary(result: Verification | undefined, errors: number, loaded: number, more: boolean): string {
   const checked = !result ? "Not verified yet" : result.valid ? `${result.verifiedCount.toLocaleString("en")} verified events` : result.brokenAtSequence ? `Chain broken at #${result.brokenAtSequence}` : "Chain not proven";
-  return `${checked} · ${count(alerts, "error")} detected${more ? ` in the newest ${loaded}` : ""}`;
+  return `${checked} · ${count(errors, "error")} detected${more ? ` in the newest ${loaded}` : ""}`;
 }
 
 /** The filters that are not needed every day. */

@@ -55,14 +55,14 @@ describe("the source", () => {
     expect(source.filter(([, text]) => pattern.test(text)).map(([path]) => path)).toEqual([]);
   });
 
-  it("stores the theme and that the intro was seen, and reads three public settings", () => {
+  it("stores the theme and that the intro was seen, and reads four public settings", () => {
     const using = (storage: string) => source.filter(([, text]) => text.includes(storage)).map(([path]) => path).sort();
     expect(using("localStorage")).toEqual([join("src", "lib", "theme.tsx")]);
     expect(using("sessionStorage")).toEqual([join("src", "shell", "preloader.tsx")]);
     const keys = source.flatMap(([, text]) => text.match(/const KEY = "[^"]+"/g) ?? []).sort();
     expect(keys).toEqual(['const KEY = "heimdall.boot"', 'const KEY = "heimdall.theme"']);
     const settings = new Set(source.flatMap(([, text]) => text.match(/VITE_\w+/g) ?? []));
-    expect([...settings].sort()).toEqual(["VITE_API_URL", "VITE_DEMO_EMAIL", "VITE_DEMO_PASSWORD"]);
+    expect([...settings].sort()).toEqual(["VITE_API_URL", "VITE_DEMO_ACCOUNTS", "VITE_DEMO_EMAIL", "VITE_DEMO_PASSWORD"]);
   });
 
   it("has no inline script, and a policy that allows none", () => {

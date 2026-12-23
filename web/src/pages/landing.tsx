@@ -9,14 +9,16 @@ import { RoleInsignia } from "../brand/role-badge";
 import { usePageTitle } from "../lib/hooks";
 import { PERMISSION_INFO, ROLE_GRANTS, ROLE_ORDER } from "../lib/permissions";
 import { Aperture } from "../three/aperture";
-import { Accent } from "../ui/bits";
+import { Accent, SLIDE } from "../ui/bits";
 import { buttonStyle } from "../ui/button";
 import { DemoButton } from "../ui/demo-button";
 import { PulseButton } from "../ui/pulse-button";
 import { ThemeToggle } from "../ui/theme-toggle";
+import { type Legal, LegalSheet } from "./legal";
 
 const SECTIONS = [["#architecture", "Architecture"], ["#roles", "Roles"], ["#security", "Security"]] as const;
-const LARGE = "min-h-[52px]! rounded-full! px-7! text-body!";
+const TALL = "min-h-[52px]! rounded-full! text-body!";
+const LARGE = `${TALL} px-7!`;
 
 /** The page in front of the gate. It is the same for everyone and asks the API for nothing. */
 export function LandingPage() {
@@ -30,19 +32,12 @@ export function LandingPage() {
   return (
     <div id="top">
       <a href="#main" className="sr-only z-50 rounded-control bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <header className="fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-[max(12px,env(safe-area-inset-top))]">
-        <nav aria-label="Main" className="flex w-full max-w-[820px] items-center gap-1 rounded-full border border-line bg-[color-mix(in_srgb,var(--color-panel)_84%,transparent)] p-1.5 pl-4 shadow-[0_12px_32px_rgb(20_18_36/0.1)] backdrop-blur-xl max-[400px]:pl-3">
-          <a href="#top" className="mr-auto flex min-h-11 items-center" aria-label="Heimdall, top of the page"><BrandLogo size={26} withName /></a>
-          {SECTIONS.map(([to, label]) => <a key={to} href={to} className="hidden min-h-11 items-center rounded-full px-4 text-cell font-medium text-muted transition-colors duration-150 hover:text-ink md:flex">{label}</a>)}
-          <ThemeToggle className="rounded-full!" />
-          <Link to={console} className={buttonStyle("primary", "min-h-11! rounded-full! px-5! max-[400px]:px-3!")}>Launch Console</Link>
-        </nav>
-      </header>
+      <PillNav console={console} />
       <main id="main" tabIndex={-1} className="focus:outline-none">
         <Hero console={console} signedIn={status === "signed-in"} />
         <Roles />
         <Proofs />
-        <section data-theme="dark" className="vault mx-3 mb-3 overflow-hidden rounded-[32px] px-6 py-20 text-center md:mx-6 md:py-28">
+        <section data-theme="dark" data-wall="dark" className="vault mx-3 mb-3 overflow-hidden rounded-[32px] px-6 py-20 text-center md:mx-6 md:py-28">
           <h2 className="mx-auto max-w-[16ch] text-[clamp(34px,4.6vw,60px)] leading-[1.05] tracking-[-0.03em]">Put a watchman at your <Accent>gate.</Accent></h2>
           <p className="mx-auto mt-5 max-w-[46ch] text-muted">Create a workspace and you become its first Owner. Everyone else comes in by invitation.</p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
@@ -51,11 +46,72 @@ export function LandingPage() {
           </div>
         </section>
       </main>
-      <footer className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-8 gap-y-3 px-safe py-10 pb-safe text-cell text-muted">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink"><BrandLogo size={24} withName /><span className="font-medium text-muted">Designed and built by <span className="font-semibold text-ink">Fahim Ahmed Rafi</span></span></div>
-        <nav aria-label="Sections" className="flex flex-wrap gap-x-6">{SECTIONS.map(([to, label]) => <a key={to} href={to} className="flex min-h-11 items-center font-medium hover:text-ink">{label}</a>)}</nav>
-      </footer>
+      <Footer />
     </div>
+  );
+}
+
+/**
+ * A bar of glass over the page. It takes the colors of the wall behind it, as the light of the room would do, and a drop of
+ * glass follows the cursor, or rests on the section that is in view.
+ */
+function PillNav({ console }: { console: string }) {
+  const [dark, setDark] = useState(false);
+  const [section, setSection] = useState<string | null>(null);
+  const [under, setUnder] = useState<string | null>(null);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    /** Follows which of the elements touch a thin line across the window, at a height in percent. */
+    const touching = (elements: Iterable<Element>, height: number, tell: (found: Element[]) => void) => {
+      const found = new Set<Element>();
+      const observer = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) if (isIntersecting) found.add(target); else found.delete(target);
+        tell([...found]);
+      }, { rootMargin: `-${height}% 0px -${99 - height}% 0px` });
+      for (const element of elements) observer.observe(element);
+      return () => observer.disconnect();
+    };
+    const stops = [
+      touching(document.querySelectorAll("[data-wall=dark]"), 4, (found) => setDark(found.length > 0)),
+      touching(SECTIONS.flatMap(([to]) => document.querySelector(to) ?? []), 40, (found) => setSection(found[0] ? `#${found[0].id}` : null)),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+  const at = under ?? section;
+  return (
+    <header className="fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-[max(12px,env(safe-area-inset-top))]">
+      <nav aria-label="Main" data-theme={dark ? "dark" : undefined} className="liquid-glass flex w-full max-w-[860px] items-center gap-1 rounded-full p-1.5 pl-4 max-[400px]:pl-3">
+        <a href="#top" className="mr-auto flex min-h-11 items-center" aria-label="Heimdall, top of the page"><BrandLogo size={30} withName /></a>
+        <div className="hidden md:flex" onPointerLeave={() => setUnder(null)}>
+          {SECTIONS.map(([to, label]) => (
+            <a key={to} href={to} onPointerEnter={() => setUnder(to)} onFocus={() => setUnder(to)} onBlur={() => setUnder(null)} aria-current={section === to ? "location" : undefined}
+              className="relative isolate flex min-h-11 items-center rounded-full px-4 text-cell font-semibold text-ink">
+              <AnimatePresence>{at === to && <motion.span layoutId="nav" transition={SLIDE} exit={{ opacity: 0 }} className="liquid-pill-thumb" />}</AnimatePresence>{label}
+            </a>
+          ))}
+        </div>
+        <ThemeToggle className="rounded-full! text-ink!" />
+        <Link to={console} className={buttonStyle("primary", "min-h-11! rounded-full! px-5! max-[400px]:px-3!")}>Launch Console</Link>
+      </nav>
+    </header>
+  );
+}
+
+function Footer() {
+  const [sheet, setSheet] = useState<Legal | null>(null);
+  const link = "inline-flex min-h-11 items-center px-2 font-medium text-muted transition-colors duration-150 hover:text-ink";
+  return (
+    <footer className="mx-auto max-w-[1280px] px-safe pt-10 pb-safe text-cell text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 pb-8">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1"><BrandLogo size={30} withName /><span className="font-medium">Designed and built by <span className="font-semibold text-ink">Fahim Ahmed Rafi</span></span></div>
+        <nav aria-label="Sections" className="flex flex-wrap gap-x-6">{SECTIONS.map(([to, label]) => <a key={to} href={to} className="flex min-h-11 items-center font-medium hover:text-ink">{label}</a>)}</nav>
+      </div>
+      <div className="border-t border-line pt-6 pb-4 text-center">
+        <p className="font-medium">Heimdall Security Inc. © 2026</p>
+        <p className="mt-1"><button type="button" className={link} onClick={() => setSheet("Privacy")}>Privacy</button><span aria-hidden> · </span><button type="button" className={link} onClick={() => setSheet("Terms")}>Terms</button></p>
+      </div>
+      {sheet && <LegalSheet about={sheet} onClose={() => setSheet(null)} />}
+    </footer>
   );
 }
 
@@ -70,40 +126,43 @@ function Hero({ console, signedIn }: { console: string; signedIn: boolean }) {
     <section className="relative overflow-clip lg:grid lg:min-h-[max(660px,min(100dvh,1100px))] lg:items-center">
       <div data-theme="dark" className="vault pointer-events-none hidden! lg:absolute! lg:inset-y-0 lg:right-0 lg:block! lg:w-[35%]" aria-hidden />
       <div className="pointer-events-none relative z-20 mx-auto w-full max-w-[1920px] px-safe pt-32 lg:px-[clamp(28px,4.4vw,96px)]! lg:py-28 *:pointer-events-auto *:w-fit">
+        <p className="mb-5 text-caption font-bold tracking-[0.16em] text-brass">ENTERPRISE ZERO-TRUST PLATFORM</p>
         <h1 className="text-hero whitespace-nowrap lg:text-[clamp(35px,3.72vw,82px)]"><span className="block">Every Action Verified.</span>{" "}<span className="accent mt-[0.06em] block text-[1.34em]! leading-[1]!">Every Gate Guarded.</span></h1>
         <p className="mt-6 max-w-[42ch] text-[18px] leading-[1.6] font-medium text-muted lg:max-w-[min(42ch,36vw)]">Heimdall gives each company its own roles, members and audit log. Every action is chained to the one before it, so nobody can quietly rewrite history.</p>
-        <div className="mt-9 flex max-w-full flex-wrap gap-3 lg:max-w-[40vw]">
+        <div className="mt-9 flex max-w-full flex-wrap gap-3 lg:max-w-[44vw]">
           <Link to={console} className={buttonStyle("primary", LARGE)}>Launch Console</Link>
           <Link to="/register" className={buttonStyle("secondary", LARGE)}>Create Workspace</Link>
-          {!signedIn && <DemoButton onStart={fire} className={LARGE} />}
+          {!signedIn && <DemoButton onStart={fire} className={`${TALL} px-4!`} />}
         </div>
+        <p className="mt-8 max-w-full text-caption font-semibold tracking-[0.07em] text-faint lg:max-w-[42vw]">TRUSTED BY SECURITY-FIRST ENTERPRISE INFRASTRUCTURES · <span className="whitespace-nowrap">SHA-256 · RLS</span></p>
       </div>
       {/* On a phone the wall lies flat: light above, dark below, and the gate across the edge. */}
       <div className="pointer-events-none relative h-[clamp(430px,116vw,640px)] lg:absolute lg:inset-0 lg:h-auto">
-        <div data-theme="dark" className="vault absolute! inset-x-0 top-[40%] bottom-0 lg:hidden!" aria-hidden />
-        <Aperture state="idle" pulse={pulse} beam yaw={0.62} room={0.36} className="absolute! inset-x-0 top-0 bottom-[72px] lg:inset-y-0 lg:right-0 lg:left-[42%]" />
+        <div data-theme="dark" data-wall="dark" className="vault absolute! inset-x-0 top-[40%] bottom-0 lg:hidden!" aria-hidden />
+        <Aperture state="idle" pulse={pulse} beam mode="hero" yaw={0.62} room={0.22} className="absolute! inset-x-0 top-0 bottom-[72px] lg:inset-y-0 lg:right-0 lg:left-[42%]" />
         <div className="pointer-events-auto absolute top-[calc(50%-36px)] left-1/2 z-10 size-[min(44vw,240px)] -translate-1/2 cursor-pointer rounded-full lg:top-1/2 lg:left-[71%] lg:size-[min(17vw,34dvh)]" data-testid="gate-target" onClick={fire} aria-hidden title="Fire Bifrost Pulse" />
         <div data-theme="dark" className="pointer-events-auto absolute bottom-5 left-1/2 z-20 -translate-x-1/2 text-ink lg:bottom-[max(28px,5dvh)] lg:left-[82.5%] xl:left-[80%]"><PulseButton onFire={fire} /></div>
         <div className="absolute bottom-[max(32px,6dvh)] left-[47%] z-10 hidden flex-col items-start gap-2.5 lg:flex">
           <Pill label="SHA-256 Chain" value="Verified" /><Pill label="Multi-Tenant RLS" value="Active" />
         </div>
         <Lines />
+        <span data-theme="dark" aria-hidden className="data absolute top-1/2 right-2.5 z-10 hidden -translate-y-1/2 tracking-[0.2em] whitespace-nowrap text-ink/40! [writing-mode:vertical-rl] lg:block">HEIMDALL // ZERO TRUST PROTOCOL // ARCHITECTURE</span>
       </div>
     </section>
   );
 }
 
 const Pill = ({ label, value }: { label: string; value: string }) => (
-  <span className="inline-flex items-center gap-2.5 rounded-full border border-line bg-panel/80 px-4 py-2 text-caption font-medium text-muted shadow-[0_8px_24px_rgb(20_18_36/0.1)] backdrop-blur-md">
-    <span aria-hidden className="size-2 rounded-full bg-champagne" />{label}: <span className="font-bold text-ink">{value}</span>
+  <span className="inline-flex items-center gap-2.5 liquid-glass rounded-full px-4 py-2 text-caption font-medium text-ink">
+    <span aria-hidden className="size-2 rounded-full bg-champagne" />{label}: <span className="font-bold">{value}</span>
   </span>
 );
 
 /** Fine lines with small labels, as on an instrument. They name what the code does, and measure nothing. */
 const Lines = () => (
   <div data-theme="dark" aria-hidden className="absolute inset-y-0 right-0 hidden w-[17%] text-ink/70 xl:block">
-    {[["top-[15%]", "GENESIS", "HEAD"], ["bottom-[17%]", "PREV_HASH", "HASH"]].map(([place, from, to]) => (
-      <div key={place} className={`absolute inset-x-[12%] ${place} flex items-center gap-3`}><span className="data">{from}</span><span className="h-px flex-1 bg-gradient-to-r from-white/30 to-champagne/50" /><span className="data">{to}</span></div>
+    {[["top-[15%]", "GENESIS", "HEAD"], ["bottom-[25%]", "PREV_HASH", "HASH"]].map(([place, from, to]) => (
+      <div key={place} className={`absolute right-[24%] left-[4%] ${place} flex items-center gap-3`}><span className="data">{from}</span><span className="h-px flex-1 bg-gradient-to-r from-white/30 to-champagne/50" /><span className="data">{to}</span></div>
     ))}
   </div>
 );
@@ -123,7 +182,7 @@ function Roles() {
   const guarded = grants.filter((permission) => PERMISSION_INFO[permission].stepUp).length;
   const slide = { initial: { opacity: 0, x: 60 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -60 }, transition: { duration: 0.45, ease: [0.2, 0.8, 0.2, 1] } } as const;
   return (
-    <section id="roles" data-theme="dark" className="role-stage relative isolate mx-3 mt-3 scroll-mt-24 overflow-hidden rounded-[32px] px-5 py-16 md:mx-6 md:mt-6 md:px-12 md:py-24 xl:px-20"
+    <section id="roles" data-theme="dark" data-wall="dark" className="role-stage relative isolate mx-3 mt-3 scroll-mt-24 overflow-hidden rounded-[32px] px-5 py-16 md:mx-6 md:mt-6 md:px-12 md:py-24 xl:px-20"
       style={{ "--role": ROLES[role].light, "--tint": ROLES[role].tint } as CSSProperties}>
       <AnimatePresence initial={false} mode="popLayout">
         <motion.div key={role} {...slide} aria-hidden data-testid="watermark" className="pointer-events-none absolute right-[2%] bottom-[-0.14em] -z-10 font-serif text-[clamp(150px,30vw,520px)] leading-none text-ink/[0.07] italic select-none">{nameOf(role)}</motion.div>

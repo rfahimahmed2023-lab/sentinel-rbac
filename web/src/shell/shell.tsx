@@ -1,4 +1,4 @@
-import { ChevronsUpDown, KeyRound, Link2, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
+import { ChevronsUpDown, IdCard, KeyRound, Link2, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useId, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
@@ -17,18 +17,25 @@ import { Orb } from "../ui/orb";
 import { ErrorNote } from "../ui/states";
 import { ThemeToggle } from "../ui/theme-toggle";
 import { UserAvatar } from "../ui/user-avatar";
+import { AlertBell } from "./alerts";
 import { CommandPalette } from "./command-palette";
+import { DemoBar, RoleSwitcher, useDemo } from "./demo";
 import { allowedNav } from "./nav";
 import { isReveal } from "./reveal";
 import { explain, useVerify, VerifyProvider } from "./verify";
+
+const revealed = new Set<string>();
 
 export const Shell = () => <VerifyProvider><Frame /></VerifyProvider>;
 
 function Frame() {
   const api = useApi();
   const navigate = useNavigate();
-  const { pathname, state } = useLocation();
-  const [reveal] = useState(() => isReveal(state));
+  const { pathname, state, key } = useLocation();
+  // Once per visit to the address. Switching company or person builds this frame again at the same one.
+  const [reveal] = useState(() => isReveal(state) && !revealed.has(key));
+  useEffect(() => { revealed.add(key); }, []); // eslint-disable-line -- the address it opened at
+  const demo = useDemo();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -71,8 +78,9 @@ function Frame() {
             <StepUpPill />
             </div>
             <SearchBar onOpen={() => setPalette(true)} />
-            <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2"><ChainBadge /><ThemeToggle className="max-md:-mr-2" /></div>
+            <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2">{demo && <RoleSwitcher demo={demo} className="max-md:hidden" />}<ChainBadge /><AlertBell /><ThemeToggle className="max-md:-mr-2" /></div>
           </div>
+          {demo && <DemoBar demo={demo} />}
         </header>
         {error !== null && <div className="border-b border-line px-safe py-2"><ErrorNote error={error} /></div>}
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1560px] min-w-0 flex-1 px-safe pt-8 pb-safe focus:outline-none md:pt-10 md:pb-16"><Outlet /></main>
@@ -157,6 +165,7 @@ function Account({ compact, onSignOut }: { compact: boolean; onSignOut: () => vo
           {!compact && <span className="min-w-0 flex-1"><span className="block truncate text-cell font-semibold">{user?.name ?? "…"}</span>{" "}<span className="block text-caption text-muted">{membership ? <RoleBadge role={mainRole(membership)} /> : user?.email}</span></span>}
         </>}
         items={[
+          { label: <><IdCard className="size-4" />Profile & Identity</>, onSelect: () => void navigate("/profile") },
           { label: <><KeyRound className="size-4" />Security & sessions</>, onSelect: () => void navigate("/security") },
           { label: <><LogOut className="size-4" />Sign out</>, onSelect: onSignOut },
         ]} />
@@ -201,7 +210,7 @@ function ChainBadge() {
   const text = pending ? "Checking chain" : title;
   return (
     <button type="button" onClick={() => void navigate("/audit")} aria-label={`${text}. Open the audit log`} title={check ? `${text}, ${formatAgo(check.checkedAt)}` : text}
-      className="control control-square flex shrink-0 items-center justify-center gap-2 rounded-full border border-line bg-panel px-3.5 text-cell font-medium text-muted hover:border-champagne hover:text-ink max-lg:border-transparent max-lg:bg-transparent max-lg:px-2">
+      className="control control-square flex shrink-0 items-center justify-center gap-2 rounded-full border border-line bg-panel px-3.5 text-cell font-medium text-muted hover:border-champagne hover:text-ink max-xl:border-transparent max-xl:bg-transparent max-xl:px-2 max-sm:hidden">
       <span className="relative flex">
         {pending ? <Orb size={18} /> : <Link2 className={`size-4 ${{ neutral: "text-faint", gold: "text-gold", verified: "text-verified", threat: "text-threat" }[tone]}`} aria-hidden />}
         {tone === "verified" && !pending && <span className="absolute -top-1 -right-1 flex"><Dot tone="verified" live /></span>}
