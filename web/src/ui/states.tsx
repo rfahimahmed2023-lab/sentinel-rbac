@@ -1,12 +1,14 @@
 import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { ApiError, StepUpCancelled } from "../api/client";
+import { BiometricError } from "../lib/biometric";
 import { Button } from "./button";
 
-/** The server's own words when they are meant for people, and nothing technical otherwise. */
+/** The server's own words (or a clear local biometric message) when meant for people, and nothing technical otherwise. */
 export function errorText(error: unknown): string | null {
   if (!error || error instanceof StepUpCancelled) return null;
-  return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
+  if (error instanceof ApiError || error instanceof BiometricError) return error.message;
+  return "Something went wrong. Try again.";
 }
 
 export function ErrorNote({ error, children, className = "" }: { error?: unknown; children?: ReactNode; className?: string }) {

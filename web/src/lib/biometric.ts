@@ -1,3 +1,11 @@
+/** User-facing biometric error that ErrorNote displays directly instead of hiding as a generic failure. */
+export class BiometricError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BiometricError";
+  }
+}
+
 export interface BiometricChallenge {
   challengeId: string;
   challenge: string;
@@ -53,7 +61,7 @@ export async function runPlatformBiometric(options: BiometricChallenge): Promise
   authenticatorData: string;
 }> {
   if (!window.PublicKeyCredential || !navigator.credentials) {
-    throw new Error("This browser does not support device biometric verification.");
+    throw new BiometricError("This browser does not support device biometric verification.");
   }
   const userIdBytes = new TextEncoder().encode(options.user.id);
   const userId = new Uint8Array(new ArrayBuffer(userIdBytes.length));
@@ -86,9 +94,9 @@ export async function runPlatformBiometric(options: BiometricChallenge): Promise
     });
   } catch (caught) {
     if (caught instanceof DOMException && caught.name === "NotAllowedError") {
-      throw new Error(`${biometricLabel()} verification was cancelled or timed out.`);
+      throw new BiometricError(`${biometricLabel()} verification was cancelled or timed out.`);
     }
-    throw new Error(`Could not complete ${biometricLabel()} registration on this device.`);
+    throw new BiometricError(`Could not complete ${biometricLabel()} registration on this device.`);
   }
 
   if (!credential || credential.type !== "public-key") {
@@ -124,7 +132,7 @@ export async function runPlatformBiometricAssertion(options: BiometricChallenge)
   signature: string;
 }> {
   if (!window.PublicKeyCredential || !navigator.credentials) {
-    throw new Error("This browser does not support device biometric verification.");
+    throw new BiometricError("This browser does not support device biometric verification.");
   }
   const allowCredentials: PublicKeyCredentialDescriptor[] = (options.allowCredentials ?? []).map((id) => ({
     id: fromBase64Url(id),
@@ -144,9 +152,11 @@ export async function runPlatformBiometricAssertion(options: BiometricChallenge)
     });
   } catch (caught) {
     if (caught instanceof DOMException && caught.name === "NotAllowedError") {
-      throw new Error(`${biometricLabel()} verification was cancelled, timed out, or did not match a saved device.`);
+      throw new BiometricError(
+        `No matching ${biometricLabel()} passkey was found on this device (or it was cancelled). On a new device, sign in with a recovery code below and register this device in Security & Sessions.`,
+      );
     }
-    throw new Error(`Could not complete ${biometricLabel()} verification on this device.`);
+    throw new BiometricError(`Could not complete ${biometricLabel()} verification on this device.`);
   }
 
   if (!credential || credential.type !== "public-key") {
