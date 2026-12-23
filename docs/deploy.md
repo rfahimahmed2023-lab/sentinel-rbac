@@ -160,7 +160,7 @@ It is always on when `NODE_ENV` is `production` or `APP_ORIGIN` is not on localh
 
 ## 8. Check it
 
-- [ ] **The address of the visitor.** Sign in and open Security & Sessions. "This device" must show your own public IP address. If it shows
+- [ ] **The address of the visitor.** Register an account of your own (the demo masks addresses) and open Security & Sessions. "This device" must show your own public IP address. If it shows
       another one, raise `TRUSTED_PROXIES` by 1, deploy and sign in again, until it is right. Railway and Render can have more than
       one proxy in front of the API (Render users report 3). With a number that is too low, all visitors count as one, and a few wrong
       passwords lock everyone out. With a number that is too high, anyone can fake their address.
