@@ -7,6 +7,7 @@ import { createLeakCheck } from "./auth/leaked-passwords.js";
 import { createAuthService } from "./auth/service.js";
 import { guardsDemo, loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
+import { runMigrations } from "./db/migrate.js";
 import { createApp } from "./http/app.js";
 import { clientIp } from "./http/client-ip.js";
 import { startJobs } from "./jobs.js";
@@ -14,6 +15,9 @@ import { createOrganizationService } from "./orgs/service.js";
 import { anchorStoreFor, mailerFor } from "./wiring.js";
 
 const config = loadConfig();
+if (process.env.MIGRATION_DATABASE_URL) {
+  await runMigrations(process.env.MIGRATION_DATABASE_URL);
+}
 const { db, close } = await connect(config.DATABASE_URL);
 const shared = { db, mailer: mailerFor(config), appOrigin: config.APP_ORIGIN, isLeaked: createLeakCheck() };
 const anchors = createAnchorService({ db, store: anchorStoreFor(config), key: config.ANCHOR_SECRET });

@@ -33,15 +33,15 @@ export function AuthLayout() {
   useEffect(() => { if (state === "open" && !still) window.scrollTo({ top: 0, behavior: "smooth" }); }, [state, still]);
   return (
     <div className="auth-canvas flex min-h-dvh flex-col">
-      <header className="relative z-20 flex items-center justify-between gap-3 px-safe pt-[max(12px,env(safe-area-inset-top))] pb-2 lg:px-10 lg:pt-6">
+      <header data-theme="dark" className="relative z-20 flex items-center justify-between gap-3 px-safe pt-[max(12px,env(safe-area-inset-top))] pb-2 text-ink lg:px-10 lg:pt-6">
         <Link to="/" aria-label="Heimdall, back to the start page" className="flex min-h-11 items-center text-ink"><BrandLogo size={30} withName /></Link>
         <div className="flex items-center gap-1">
           <Link to="/#architecture" className={QUIET}>Documentation</Link>
-          <ThemeToggle className="rounded-full!" />
+          <ThemeToggle className="rounded-full! text-ink!" />
         </div>
       </header>
       <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-rows-[auto_1fr] lg:grid-cols-[1.05fr_1fr] lg:grid-rows-1 lg:items-center">
-        <aside className="relative isolate flex h-[clamp(210px,28dvh,275px)] flex-col items-center justify-center overflow-visible lg:sticky lg:top-16 lg:h-[calc(100dvh-5.5rem)]">
+        <aside data-theme="dark" className="relative isolate flex h-[clamp(210px,28dvh,275px)] flex-col items-center justify-center overflow-visible text-ink lg:sticky lg:top-16 lg:h-[calc(100dvh-5.5rem)]">
           <div aria-hidden className="gate-aura pointer-events-none absolute inset-0 m-auto size-[min(78vw,320px)] rounded-full lg:size-[min(42vw,560px)]" />
           <Aperture {...gate} warm={pathname === "/register"} room={0.28} className="absolute! inset-0 max-lg:bottom-6! lg:bottom-16!" />
           <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-4 lg:bottom-8">
@@ -55,11 +55,11 @@ export function AuthLayout() {
         </aside>
         <main className="flex min-w-0 flex-col items-center justify-start gap-5 px-safe pt-2 pb-safe lg:justify-center lg:py-8">
           {status === "unreachable" && <Offline />}
-          <div className="panel w-full max-w-[500px] rounded-[24px]! p-6 shadow-[0_1px_2px_rgb(20_18_36/0.04),0_28px_70px_rgb(20_18_36/0.1)]! sm:p-10">
+          <div className="panel w-full max-w-[500px] rounded-[24px]! p-6 shadow-[0_1px_2px_rgb(10_12_28/0.24),0_28px_70px_rgb(5_8_22/0.45)]! sm:p-10">
             {ENTRANCES.some(({ to }) => to === pathname) && <Tabs />}
             <Outlet context={setGate satisfies SetGate} />
           </div>
-          <Link to="/" className={QUIET}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to overview</Link>
+          <div data-theme="dark"><Link to="/" className={QUIET}><ArrowLeft className="mr-2 size-4" aria-hidden />Back to overview</Link></div>
         </main>
       </div>
       {/* The gate opens after 0.85 s, and its light carries the person into the dashboard. */}

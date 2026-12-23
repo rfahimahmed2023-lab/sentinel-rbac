@@ -1,7 +1,7 @@
 import { ChevronsUpDown, IdCard, KeyRound, Link2, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useId, useState } from "react";
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useActiveCompany, useApi, useMe, useOwnMembership, usePermissions, useSession } from "../api/context";
 import { BrandLogo } from "../brand/brand-logo";
 import { RoleBadge } from "../brand/role-badge";
@@ -67,7 +67,9 @@ function Frame() {
     <div className={`flex min-h-dvh ${reveal ? "reveal" : ""}`}>
       <a href="#main" className="sr-only z-50 rounded-control bg-gold px-3 py-2 text-on-gold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
       <aside data-theme="dark" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/10 bg-[var(--sidebar)] text-ink backdrop-blur-xl md:flex ${full ? "w-[272px]" : "w-[72px] items-center"}`}>
-        <div className={`flex h-[72px] items-center ${full ? "px-6" : ""}`}><BrandLogo size={28} withName={full} /></div>
+        <div className={`flex h-[72px] items-center ${full ? "px-6" : ""}`}>
+          <Link to="/overview" aria-label="Heimdall, go to overview" className="flex min-h-11 items-center rounded-control transition-opacity duration-150 hover:opacity-85"><BrandLogo size={28} withName={full} /></Link>
+        </div>
         <Navigation compact={!full} onSearch={() => setPalette(true)} />
         <Account compact={!full} onSignOut={signOut} />
       </aside>
@@ -91,7 +93,10 @@ function Frame() {
 
       {drawer && (
         <Modal title="Navigation" hideTitle shape="nav" onClose={() => setDrawer(false)}>
-          <div className="flex h-14 items-center justify-between pr-2 pl-4"><BrandLogo withName /><IconButton label="Close navigation" onClick={() => setDrawer(false)}><X className="size-5" /></IconButton></div>
+          <div className="flex h-14 items-center justify-between pr-2 pl-4">
+            <Link to="/overview" onClick={() => setDrawer(false)} aria-label="Heimdall, go to overview" className="flex min-h-11 items-center"><BrandLogo withName /></Link>
+            <IconButton label="Close navigation" onClick={() => setDrawer(false)}><X className="size-5" /></IconButton>
+          </div>
           <Navigation compact={false} onNavigate={() => setDrawer(false)} onSearch={() => { setDrawer(false); setPalette(true); }} />
           <Account compact={false} onSignOut={signOut} />
         </Modal>

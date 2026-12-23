@@ -102,20 +102,20 @@
   --track-depth: inset 0 1px 3px rgb(16 22 52 / 0.14), 0 1px 0 rgb(255 255 255 / 0.78);
   --thumb-fill: linear-gradient(180deg, #ffffff, #eef1fa);
   --thumb-light: inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(200 155 75 / 0.25), 0 0 0 1px rgb(24 32 68 / 0.12), 0 4px 14px rgb(16 22 52 / 0.16);
-  /* Unified blended atmospheric surfaces — rich midnight-slate, sapphire & champagne-gold depth. */
+  /* Unified blended Midnight-Sapphire × Champagne-Gold canvas on auth pages (desktop + mobile) with crisp floating pearl card. */
   --auth-canvas:
-    radial-gradient(64% 76% at 24% 48%, rgb(26 36 88 / 0.42), rgb(56 86 196 / 0.24) 44%, transparent 78%),
-    radial-gradient(52% 62% at 88% 12%, rgb(204 142 36 / 0.28), transparent 72%),
-    radial-gradient(48% 56% at 82% 92%, rgb(128 66 176 / 0.22), transparent 72%),
-    radial-gradient(44% 50% at 48% 8%, rgb(16 154 176 / 0.18), transparent 70%),
-    linear-gradient(128deg, #bec6e2 0%, #d4d6e4 46%, #e4dcd0 100%);
+    radial-gradient(60% 72% at 24% 48%, rgb(56 96 224 / 0.34), rgb(229 180 92 / 0.14) 44%, transparent 76%),
+    radial-gradient(50% 60% at 88% 12%, rgb(229 180 92 / 0.2), transparent 70%),
+    radial-gradient(48% 56% at 84% 92%, rgb(139 92 246 / 0.22), transparent 72%),
+    radial-gradient(42% 48% at 50% 4%, rgb(20 184 196 / 0.14), transparent 68%),
+    linear-gradient(128deg, #0e1326 0%, #151b34 46%, #1b182a 78%, #13121e 100%);
   --auth-canvas-mobile:
-    radial-gradient(96% 46% at 50% 14%, rgb(26 36 88 / 0.42), rgb(56 86 196 / 0.24) 48%, transparent 80%),
-    radial-gradient(75% 45% at 85% 75%, rgb(204 142 36 / 0.24), transparent 74%),
-    radial-gradient(70% 42% at 15% 88%, rgb(128 66 176 / 0.18), transparent 74%),
-    linear-gradient(180deg, #bec6e2 0%, #d4d6e4 38%, #e4dcd0 100%);
+    radial-gradient(96% 46% at 50% 14%, rgb(56 96 224 / 0.36), rgb(229 180 92 / 0.14) 48%, transparent 78%),
+    radial-gradient(75% 45% at 85% 75%, rgb(229 180 92 / 0.18), transparent 74%),
+    radial-gradient(70% 42% at 15% 88%, rgb(139 92 246 / 0.18), transparent 74%),
+    linear-gradient(180deg, #0e1326 0%, #161c36 38%, #161424 100%);
   --gate-aura:
-    radial-gradient(closest-side, rgb(18 24 54 / 0.52) 0%, rgb(44 68 168 / 0.3) 44%, rgb(200 155 75 / 0.18) 70%, transparent 100%);
+    radial-gradient(closest-side, rgb(56 96 224 / 0.34) 0%, rgb(139 92 246 / 0.18) 46%, rgb(229 180 92 / 0.14) 72%, transparent 100%);
   --hero-aura-desktop:
     radial-gradient(48% 70% at 72% 50%, rgb(24 34 84 / 0.46), rgb(56 86 196 / 0.28) 44%, rgb(200 155 75 / 0.2) 66%, transparent 80%),
     linear-gradient(90deg, transparent 34%, rgb(24 34 84 / 0.18) 70%, rgb(18 24 58 / 0.34) 100%);
