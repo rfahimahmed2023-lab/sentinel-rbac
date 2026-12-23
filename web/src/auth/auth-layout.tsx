@@ -126,12 +126,12 @@ export function useAuthSubmit(work: () => Promise<unknown>, { lockKey = "", pass
   const setGate = useGate();
   const gateTime = useGateTime();
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<"open" | "denied" | null>(null);
+  const [outcome, setOutcome] = useState<"open" | "verified" | "denied" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [lock, setLock] = useState<{ key: string; until: number } | null>(null);
   const lockedFor = useCountdown(lock?.key === lockKey ? lock.until : null);
 
-  const state: ApertureState = outcome === "open" ? "open" : busy ? "checking" : lockedFor > 0 ? "locked" : outcome === "denied" ? "denied" : armed ? "armed" : "idle";
+  const state: ApertureState = outcome === "open" ? "open" : outcome === "verified" ? "verified" : busy ? "checking" : lockedFor > 0 ? "locked" : outcome === "denied" ? "denied" : armed ? "armed" : "idle";
   const charge = armed ? 0 : Math.min(NOTCHES, [...password].length);
   useEffect(() => { setGate({ state, charge }); }, [state, charge, setGate]);
   useEffect(() => () => setGate({ state: "idle", charge: 0 }), [setGate]);
@@ -147,8 +147,10 @@ export function useAuthSubmit(work: () => Promise<unknown>, { lockKey = "", pass
     setError(null);
     setOutcome(null);
     try {
-      await job();
-      if (opens) {
+      const result = await job();
+      if (result === "verified") {
+        setOutcome("verified");
+      } else if (opens) {
         setOutcome("open");
         await new Promise((resolve) => setTimeout(resolve, gateTime));
       }
@@ -166,7 +168,7 @@ export function useAuthSubmit(work: () => Promise<unknown>, { lockKey = "", pass
     setBusy(false);
   }
   const onSubmit = (event: FormEvent) => { event.preventDefault(); void submit(); };
-  return { onSubmit, submit, busy, error, lockedFor, code: error instanceof ApiError ? error.code : null };
+  return { onSubmit, submit, busy, error, lockedFor, code: error instanceof ApiError ? error.code : null, resetOutcome: () => setOutcome(null) };
 }
 
 export const AuthCard = ({ title, accent, intro, children, footer }: { title: string; /** The italic end of the headline. */ accent?: string; intro?: ReactNode; children?: ReactNode; footer?: ReactNode }) => (

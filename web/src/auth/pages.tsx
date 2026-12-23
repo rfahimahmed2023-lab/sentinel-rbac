@@ -13,7 +13,7 @@ import { Field, NewPasswordField } from "../ui/field";
 import { ErrorNote } from "../ui/states";
 import { demoAccount, openDemo } from "../lib/demo";
 import { REVEAL } from "../shell/reveal";
-import { AuthCard, TextLink, useAuthSubmit } from "./auth-layout";
+import { AuthCard, TextLink, useAuthSubmit, useGate } from "./auth-layout";
 
 const WIDE = "w-full min-h-[52px]! rounded-full! text-body!";
 
@@ -33,6 +33,7 @@ const BadLink = ({ what, to, action }: { what: string; to: string; action: strin
 export function LoginPage() {
   usePageTitle("Sign in");
   const api = useApi();
+  const setGate = useGate();
   const { state } = useLocation() as { state: { from?: string; note?: string } | null };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,14 +44,16 @@ export function LoginPage() {
   const [mfaError, setMfaError] = useState<unknown>(null);
   const label = biometricLabel();
 
-  const { onSubmit, submit, busy, error, lockedFor } = useAuthSubmit(async () => {
+  const { onSubmit, submit, busy, error, lockedFor, resetOutcome } = useAuthSubmit(async () => {
     const challenge = await api.signIn({ email, password });
     if (challenge?.mfaRequired) {
       setMfa(challenge);
       setUseRecovery(false);
       setRecoveryCode("");
       setMfaError(null);
+      return "verified";
     }
+    return undefined;
   }, { lockKey: email.trim().toLowerCase(), password, opens: true });
 
   async function verifyMfa(event: React.FormEvent) {
@@ -58,6 +61,7 @@ export function LoginPage() {
     if (!mfa) return;
     setMfaBusy(true);
     setMfaError(null);
+    setGate({ state: "checking", charge: 0 });
     try {
       if (useRecovery) {
         await api.completeRecoveryLogin({ mfaToken: mfa.mfaToken, code: recoveryCode.trim() });
@@ -65,9 +69,12 @@ export function LoginPage() {
         const proof = await runPlatformBiometricAssertion(mfa);
         await api.completeBiometricLogin({ mfaToken: mfa.mfaToken, challengeId: mfa.challengeId, ...proof });
       }
+      setGate({ state: "open", charge: 0 });
     } catch (caught) {
       setMfaError(caught);
       setMfaBusy(false);
+      setGate({ state: "denied", charge: 0 });
+      setTimeout(() => setGate({ state: "verified", charge: 0 }), 1200);
     }
   }
 
@@ -108,7 +115,7 @@ export function LoginPage() {
             <button
               type="button"
               className="text-muted hover:text-ink"
-              onClick={() => { setMfa(null); setMfaError(null); }}
+              onClick={() => { setMfa(null); setMfaError(null); resetOutcome(); setGate({ state: "idle", charge: 0 }); }}
             >
               Back to sign in
             </button>

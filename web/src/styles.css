@@ -414,14 +414,14 @@ dialog::backdrop { background: var(--veil, rgb(14 16 30 / 0.55)); animation: fad
 @keyframes rays { from { transform: scale(0.1) rotate(-10deg); opacity: 0; } 22% { opacity: 1; } to { transform: scale(1.35) rotate(6deg); opacity: 0.55; } }
 @keyframes hot { from { transform: scale(0.3); opacity: 0.4; } 35% { transform: scale(1.25); opacity: 1; } to { transform: scale(1); opacity: 0.9; } }
 
-/* The light that carries a person through the gate: it grows over the sign-in page and fades over the dashboard. */
+/* Subtle, restrained sapphire-champagne transition light when crossing into the dashboard. */
 .portal, .reveal::before {
   position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0;
-  background: radial-gradient(circle at var(--from-x, 50%) var(--from-y, 50%), #fffdf6, rgb(190 240 255 / 0.95) 22%, rgb(164 120 250 / 0.82) 52%, rgb(240 170 70 / 0.6));
+  background: radial-gradient(circle at var(--from-x, 50%) var(--from-y, 50%), rgb(255 248 232 / 0.55), rgb(56 96 224 / 0.34) 36%, rgb(16 22 48 / 0.45) 78%);
 }
-.portal { animation: portal 380ms ease-in both; }
-.reveal::before { content: ""; animation: portal 520ms ease-out reverse both; }
-@keyframes portal { from { opacity: 0; } to { opacity: 0.94; } }
+.portal { animation: portal 340ms ease-in both; }
+.reveal::before { content: ""; animation: portal 420ms ease-out reverse both; }
+@keyframes portal { from { opacity: 0; } to { opacity: 0.62; } }
 
 /* The ball of plasma that turns while the chain is checked. The gradients move, and its light stays where it is. */
 .orb { position: relative; isolation: isolate; display: inline-block; flex: none; border-radius: 999px; background: #1a0f2e; box-shadow: 0 0 22px rgb(168 85 247 / 0.45); overflow: hidden; }
