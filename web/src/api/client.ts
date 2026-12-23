@@ -24,6 +24,8 @@ export interface SessionState {
   organizationId: string | null;
   /** Goes up with each sign-in on this page, so that a different person in the same company starts from nothing. */
   account: number;
+  /** A shared account of the public demo. It can look at everything and change nothing. */
+  demo: boolean;
   /** When the password check stops covering dangerous actions, in milliseconds since 1970. */
   steppedUpUntil: number | null;
 }
@@ -33,11 +35,18 @@ interface RequestOptions {
   body?: unknown;
   /** Ask for the password first, instead of being refused and leaving a denial in the audit log. */
   stepUp?: boolean;
+  /** Send it although the server is known to refuse it. Only "Test Unauthorized Action" does. */
+  expectRefusal?: boolean;
   signal?: AbortSignal | undefined;
 }
 
 type TabMessage = "signed-in" | "signed-out" | "switched";
 export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** What the server lets a demo account do besides looking. It decides again by itself. Asking for more would only fill its log. */
+const DEMO_MAY = /\/(audit-events\/(verify|anchor|export)|step-up|switch-organization)$/;
+const demoRefusal = () =>
+  new ApiError(403, "demo_account", "Many people share this demo account, so it can look at everything but change nothing. In your own workspace this works.");
 
 /** Renew a little early, so a token does not expire on its way to the server. */
 const EARLY_MS = 20_000;
@@ -50,7 +59,7 @@ const EARLY_MS = 20_000;
 export function createApiClient(baseUrl: string) {
   let access: { token: string; expiresAt: number } | null = null;
   let stepUp: { token: string; expiresAt: number } | null = null;
-  let state: SessionState = { status: "loading", organizationId: null, account: 0, steppedUpUntil: null };
+  let state: SessionState = { status: "loading", organizationId: null, account: 0, demo: false, steppedUpUntil: null };
   let refreshing: Promise<void> | null = null;
   let askForPassword: (() => Promise<void>) | null = null;
   const listeners = new Set<() => void>();
@@ -62,16 +71,16 @@ export function createApiClient(baseUrl: string) {
     for (const listener of listeners) listener();
   }
 
-  function accept({ accessToken, expiresIn, organizationId }: TokenResponse) {
+  function accept({ accessToken, expiresIn, organizationId, demo }: TokenResponse) {
     access = { token: accessToken, expiresAt: Date.now() + expiresIn * 1000 };
     // The server ties the password check to one company.
     if (organizationId !== state.organizationId) stepUp = null;
-    setState({ status: "signed-in", organizationId, steppedUpUntil: stepUp?.expiresAt ?? null });
+    setState({ status: "signed-in", organizationId, demo: demo === true, steppedUpUntil: stepUp?.expiresAt ?? null });
   }
 
   function forget() {
     access = stepUp = null;
-    setState({ status: "signed-out", organizationId: null, steppedUpUntil: null });
+    setState({ status: "signed-out", organizationId: null, demo: false, steppedUpUntil: null });
   }
 
   async function send(path: string, { method = "GET", body, signal }: RequestOptions, headers: Record<string, string> = {}, keepalive = false) {
@@ -132,6 +141,7 @@ export function createApiClient(baseUrl: string) {
 
   async function authorized(path: string, options: RequestOptions): Promise<Response> {
     const { organizationId: company, account } = state;
+    if (state.demo && (options.method ?? "GET") !== "GET" && !DEMO_MAY.test(path) && !options.expectRefusal) throw demoRefusal();
     const attempt = async () => {
       const token = await freshAccessToken();
       // A request that one person started must never be sent for the next one.
@@ -168,7 +178,7 @@ export function createApiClient(baseUrl: string) {
     if (data === "signed-in") {
       // Perhaps as someone else, so nothing from before may stay on screen.
       access = stepUp = null;
-      setState({ status: "loading", organizationId: null, account: state.account + 1, steppedUpUntil: null });
+      setState({ status: "loading", organizationId: null, account: state.account + 1, demo: false, steppedUpUntil: null });
     }
     refresh().catch(() => undefined);
   });

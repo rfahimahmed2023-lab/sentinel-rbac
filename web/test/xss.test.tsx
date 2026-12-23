@@ -66,7 +66,9 @@ describe("the source", () => {
   });
 
   it("has no inline script, and a policy that allows none", () => {
-    expect(readFileSync("index.html", "utf8")).not.toMatch(/<script(?![^>]*\bsrc=)|\son\w+=|javascript:/);
+    // The one exception is data for search engines. Its type makes a browser skip it, so it cannot run.
+    const page = readFileSync("index.html", "utf8").replace(/<script type="application\/ld\+json">[^<]*<\/script>/, "");
+    expect(page).not.toMatch(/<script(?![^>]*\bsrc=)|\son\w+=|javascript:|ld\+json/);
     const policy = contentSecurityPolicy("https://api.example.com/base");
     expect(policy).toContain("default-src 'none'; script-src 'self'; style-src 'self';");
     expect(policy).toContain("connect-src 'self' https://api.example.com;");

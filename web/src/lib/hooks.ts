@@ -34,6 +34,9 @@ export function useDebounced<T>(value: T, ms = 250): T {
   return settled;
 }
 
+/** The same words as in index.html, because search engines read both. */
+export const HOME_TITLE = "Heimdall | Role-Based Access Control with a Tamper-Evident Audit Log";
+
 export function usePageTitle(title: string) {
   useEffect(() => { document.title = `${title} | Heimdall`; }, [title]);
 }

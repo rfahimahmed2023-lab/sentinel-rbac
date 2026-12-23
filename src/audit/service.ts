@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, lt, lte, max, sql } from "drizzle-orm";
 import { AppError, forbidden, hidden } from "../auth/errors.js";
-import { limitRate } from "../auth/throttle.js";
+import { limitRate, limitRateByPerson } from "../auth/throttle.js";
 import { audit, auditedTransaction, type RequestInfo } from "../auth/trail.js";
 import { type AnchorService, chainPoint, type Witness } from "../anchor/service.js";
 import { type ChainCheck, type ChainProblem, verifyAuditChain } from "../db/audit.js";
@@ -158,7 +158,7 @@ export function createAuditService({ db, anchors, maxExport = 100_000, batchSize
 
   return {
     async list(claims: CompanyClaims, filters: AuditFilters, { limit, cursor }: { limit: number; cursor?: string | undefined }) {
-      await limitRate(db, `audit-read:${claims.userId}`, 120, MINUTE);
+      await limitRateByPerson(db, "audit-read", claims, 120, MINUTE);
       return withContext(db, claims, (tx) =>
         bounded(tx, READ_TIMEOUT_SECONDS, () => page(tx, matching(claims.organizationId, filters), limit, cursor)));
     },
@@ -166,7 +166,7 @@ export function createAuditService({ db, anchors, maxExport = 100_000, batchSize
     /** Checks the whole chain, then records the result. The recorded event is not part of the check. */
     async verify(claims: CompanyClaims, info: RequestInfo): Promise<Verification> {
       const { organizationId, userId, sessionId } = claims;
-      await limitRate(db, `audit-verify:${userId}`, 20, 10 * MINUTE);
+      await limitRateByPerson(db, "audit-verify", claims, 20, 10 * MINUTE);
       // Before the transaction, so a slow store holds no connection.
       const witness = await anchors.witness(organizationId);
       return withContext(db, claims, async (tx) => {
@@ -188,6 +188,7 @@ export function createAuditService({ db, anchors, maxExport = 100_000, batchSize
     /** Copies the newest hash to the external store now, instead of at the next scheduled run. */
     async anchor(claims: CompanyClaims, info: RequestInfo) {
       const { organizationId, userId, sessionId } = claims;
+      // Also for a demo account as a whole, because each anchor stays in the outside store for a long time.
       await limitRate(db, `audit-anchor:${userId}`, 10, 10 * MINUTE);
       const { status, ...details } = await anchors.anchor(organizationId);
       const done = status === "anchored" || status === "unchanged";
@@ -207,7 +208,7 @@ export function createAuditService({ db, anchors, maxExport = 100_000, batchSize
      */
     async startExport(claims: CompanyClaims, filters: AuditFilters, format: string, info: RequestInfo): Promise<AuditExport> {
       const { organizationId, userId, sessionId } = claims;
-      await limitRate(db, `audit-export:${userId}`, 20, 60 * MINUTE);
+      await limitRateByPerson(db, "audit-export", claims, 20, 60 * MINUTE);
       const { count, throughSequence, where } = await withContext(db, claims, async (tx) => {
         const [newest] = await tx.select({ sequence: max(auditEvents.sequence) }).from(auditEvents)
           .where(eq(auditEvents.organizationId, organizationId));

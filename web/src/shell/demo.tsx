@@ -1,7 +1,7 @@
 import { ChevronDown, LoaderCircle, ShieldAlert, ShieldX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
-import { useApi, useCompany, useMe, useMembers, usePermissions } from "../api/context";
+import { useApi, useCompany, useMe, useMembers, usePermissions, useSession } from "../api/context";
 import type { SystemRole } from "../api/types";
 import { RoleInsignia } from "../brand/role-badge";
 import { demoAccounts, demoPassword } from "../lib/demo";
@@ -78,12 +78,16 @@ export function DemoBar({ demo }: { demo: Demo }) {
   const permissions = usePermissions();
   // The test must fail for real, so it is there only for the roles that lack the permission.
   const mayTest = permissions !== undefined && !permissions.has("members.invite");
+  // Set by a public server only. On a developer's machine the demo accounts can do what their role allows.
+  const { demo: guarded } = useSession();
   const { current, error } = demo;
+  const who = `${/^[aeio]/.test(current.role) ? "n" : ""} ${title(current.role)}`;
   return (
-    <div role="region" aria-label="Demo" className={`border-t border-line px-safe py-2 ${mayTest || error !== null ? "" : "md:hidden"}`}>
+    <div role="region" aria-label="Demo" className={`border-t border-line px-safe py-2 ${mayTest || guarded || error !== null ? "" : "md:hidden"}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <RoleSwitcher demo={demo} className="md:hidden" />
-        {mayTest && <p className="hidden min-w-0 flex-1 text-cell text-muted md:block">{/^[aeio]/.test(current.role) ? "An" : "A"} {title(current.role)} may not invite people. Try it, and see the refusal arrive in the audit chain.</p>}
+        {mayTest && <p className="hidden min-w-0 flex-1 text-cell text-muted md:block">A{who} may not invite people. Try it, and see the refusal arrive in the audit chain.</p>}
+        {!mayTest && guarded && <p className="min-w-0 flex-1 text-cell text-muted max-md:basis-full">You see everything that a{who} sees. Many people share this demo, so changes are switched off.</p>}
         {mayTest && <TestDenied demo={demo} />}
       </div>
       <ErrorNote error={error} className="mt-2" />
@@ -101,7 +105,7 @@ function TestDenied({ demo }: { demo: Demo }) {
   const [answer, setAnswer] = useState<{ denied: boolean; error: unknown; id: number } | null>(null);
   async function attempt() {
     setBusy(true);
-    const error: unknown = await api.call(`${path}/invitations`, { method: "POST", body: {} }).then(() => null, (caught: unknown) => caught);
+    const error: unknown = await api.call(`${path}/invitations`, { method: "POST", body: {}, expectRefusal: true }).then(() => null, (caught: unknown) => caught);
     setAnswer({ denied: error instanceof ApiError && error.status === 403, error, id: Date.now() });
     setBusy(false);
   }

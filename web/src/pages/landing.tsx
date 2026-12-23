@@ -6,7 +6,7 @@ import { useSession } from "../api/context";
 import { PERMISSIONS, type SystemRole } from "../api/types";
 import { BrandLogo } from "../brand/brand-logo";
 import { RoleInsignia } from "../brand/role-badge";
-import { usePageTitle } from "../lib/hooks";
+import { HOME_TITLE } from "../lib/hooks";
 import { PERMISSION_INFO, ROLE_GRANTS, ROLE_ORDER } from "../lib/permissions";
 import { Aperture } from "../three/aperture";
 import { Accent, SLIDE } from "../ui/bits";
@@ -22,7 +22,7 @@ const LARGE = `${TALL} px-7!`;
 
 /** The page in front of the gate. It is the same for everyone and asks the API for nothing. */
 export function LandingPage() {
-  usePageTitle("Every action verified");
+  useEffect(() => { document.title = HOME_TITLE; }, []);
   const { status } = useSession();
   const { hash } = useLocation();
   // A link from another page, such as "Documentation" on the sign-in page, names a section.

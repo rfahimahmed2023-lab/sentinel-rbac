@@ -4,6 +4,7 @@ import { createFileAnchorStore } from "./anchor/file-store.js";
 import { createS3AnchorStore } from "./anchor/s3-store.js";
 import { createWebhookAnchorStore } from "./anchor/webhook-store.js";
 import type { Config } from "./config.js";
+import { isDemoEmail } from "./demo-access.js";
 import { consoleMailer, type Mailer } from "./mail.js";
 import { createResendMailer } from "./mail/resend.js";
 import { createSmtpMailer } from "./mail/smtp.js";
@@ -18,10 +19,15 @@ export function anchorStoreFor({ anchor, ANCHOR_SECRET }: Config): AnchorStore {
   }
 }
 
+/** No mailbox exists behind a demo account, and mail that comes back harms the good name of the sender's domain. */
+export const withoutDemo = (mailer: Mailer): Mailer => ({
+  send: async (mail) => { if (!isDemoEmail(mail.to)) await mailer.send(mail); },
+});
+
 export function mailerFor({ mail }: Config): Mailer {
   switch (mail.MAIL_TRANSPORT) {
     case "console": return consoleMailer;
-    case "smtp": return createSmtpMailer({ url: mail.SMTP_URL, from: mail.MAIL_FROM });
-    case "resend": return createResendMailer({ apiKey: mail.RESEND_API_KEY, from: mail.MAIL_FROM });
+    case "smtp": return withoutDemo(createSmtpMailer({ url: mail.SMTP_URL, from: mail.MAIL_FROM }));
+    case "resend": return withoutDemo(createResendMailer({ apiKey: mail.RESEND_API_KEY, from: mail.MAIL_FROM }));
   }
 }

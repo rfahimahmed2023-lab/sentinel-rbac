@@ -17,9 +17,9 @@ import type { Mail } from "./mail.js";
 import { createOrganizationService } from "./orgs/service.js";
 import { anchorStoreFor } from "./wiring.js";
 
-/** One account for each role. web/.env.development holds the same addresses and password, for the role switcher. */
+/** One account for each role, all with the public password. web/.env.development holds the same addresses and password, for the role switcher. */
 const OWNER = { email: "fahim@heimdall.example", name: "Fahim Ahmed Rafi" };
-/** Where "Explore Live Demo" begins. It can look at everything and change nothing. */
+/** Where "Explore Live Demo" begins. */
 const VISITOR = { email: "demo@heimdall.example", name: "Demo Visitor" };
 const PASSWORD = "Heimdall!Demo2026";
 const PEOPLE = [
@@ -34,9 +34,10 @@ const FORMER_OWNER_EMAIL = "astrid@heimdall.example";
 
 const config = loadConfig();
 const access = demoAccess(process.env as { DATABASE_URL: string });
-/** On a public server nobody knows the passwords of the accounts that can change something. */
+/** The accounts of the role switcher. On a public server nobody knows the passwords of the others. */
+const OPEN = [OWNER.email, VISITOR.email, "tomas@heimdall.example", "dev@heimdall.example"];
 const secret = `Aa1!${randomBytes(24).toString("base64url")}`;
-const passwordOf = (email: string) => (access === "local" || email === VISITOR.email ? PASSWORD : secret);
+const passwordOf = (email: string) => (access === "local" || OPEN.includes(email) ? PASSWORD : secret);
 
 const { db, close } = await connect(config.DATABASE_URL);
 const inbox = new Map<string, string>();
@@ -67,8 +68,9 @@ function browser(ip: string, userAgent: string) {
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
 
-const WHO = access === "local" ? `Every account has the password ${PASSWORD}. Sign in as ${VISITOR.email} or ${OWNER.email}.`
-  : `Visitors sign in as ${VISITOR.email} with the password ${PASSWORD}. They can read everything and change nothing in the company. Nobody knows the other passwords.`;
+const WHO = `These accounts have the password ${PASSWORD}: ${OPEN.join(", ")}. ${access === "local"
+  ? "On this machine they can do everything their role allows."
+  : "On a public server they can look but not change anything. Nobody knows the passwords of the other accounts."}`;
 
 async function seed() {
   const [visitor] = await db.select({ id: users.id }).from(users).where(eq(users.email, VISITOR.email));

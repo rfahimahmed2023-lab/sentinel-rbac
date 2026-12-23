@@ -1,7 +1,7 @@
 import { ArrowRight, Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { useMembers } from "../api/context";
+import { useMembers, useSession } from "../api/context";
 import type { AuditEvent, Verification } from "../api/types";
 import { actionLabel, count, formatAgo, formatStamp, formatTime, shortId, visible } from "../lib/format";
 import { useWide } from "../lib/hooks";
@@ -105,6 +105,7 @@ const Id = ({ value, label }: { value: string | null; label: string }) => value
 /** Everything the chain recorded about one event. */
 export function EventInspector({ event, company, onClose }: { event: AuditEvent; company: string; onClose: () => void }) {
   const person = usePeople()(event);
+  const { demo } = useSession();
   const steps = [
     { label: "Actor", main: person, more: company },
     { label: "Action", main: actionLabel(event.action), more: event.action },
@@ -130,7 +131,7 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
         </ol>
         <Section title="Origin">
           <dl>
-            <Fact label="IP address"><Id value={event.ip} label="IP address" /></Fact>
+            <Fact label="IP address">{demo && !event.ip ? <span className="text-faint">Masked in the demo</span> : <Id value={event.ip} label="IP address" />}</Fact>
             <Fact label="User agent"><span className="data">{event.userAgent ? visible(event.userAgent) : "None"}</span></Fact>
             <Fact label="Actor id"><Id value={event.actorId} label="actor id" /></Fact>
             <Fact label="Session id"><Id value={event.sessionId} label="session id" /></Fact>

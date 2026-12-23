@@ -11,6 +11,8 @@ export interface AccessClaims {
   userId: string;
   sessionId: string;
   organizationId: string | null;
+  /** Set for the shared demo accounts only, on the way in. Many people are behind one of them, so limits count each address. */
+  visitorIp?: string;
 }
 
 const payloadSchema = z.object({ sub: z.uuid(), sid: z.uuid(), org: z.uuid().nullable() });

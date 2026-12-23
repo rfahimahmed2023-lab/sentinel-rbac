@@ -1,6 +1,7 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { Database, Transaction } from "../db/client.js";
 import { loginAttempts, rateLimits } from "../db/schema/index.js";
+import type { AccessClaims } from "./access-token.js";
 import { tooManyAttempts } from "./errors.js";
 
 /** The fifth failure in a row locks the account for a minute. Each further one doubles it, up to 15 minutes. */
@@ -41,6 +42,8 @@ async function accountFailures(tx: Transaction, email: string) {
 export function beginAttempt(
   db: Database,
   attempt: { email: string; ip: string; userAgent: string | null },
+  /** Everyone knows the password of a demo account. Locking it would only let one visitor shut out all the others. */
+  { neverLock = false } = {},
 ): Promise<{ attemptId: string; locksFor: number }> {
   return db.transaction(async (tx) => {
     // One at a time per address, then per email. Always in this order, so two requests cannot deadlock.
@@ -55,7 +58,7 @@ export function beginAttempt(
         and created_at > now() - make_interval(secs => ${IP_WINDOW_SECONDS})`);
     if (rows[0]!.failures >= MAX_IP_FAILURES) throw tooManyAttempts(Math.max(1, rows[0]!.retry_after));
 
-    const account = await accountFailures(tx, attempt.email);
+    const account = neverLock ? { failures: 0, seconds_since_last: 0 } : await accountFailures(tx, attempt.email);
     const wait = lockSeconds(account.failures) - account.seconds_since_last;
     if (wait > 0) throw tooManyAttempts(Math.ceil(wait));
 
@@ -63,7 +66,7 @@ export function beginAttempt(
       .insert(loginAttempts)
       .values({ ...attempt, succeeded: false, failureReason: "unfinished" })
       .returning({ id: loginAttempts.id });
-    return { attemptId: saved!.id, locksFor: lockSeconds(account.failures + 1) };
+    return { attemptId: saved!.id, locksFor: neverLock ? 0 : lockSeconds(account.failures + 1) };
   });
 }
 
@@ -97,3 +100,9 @@ export async function limitRate(db: Database, key: string | SQL<string>, limit: 
 
 export const limitRateByIp = (db: Database, action: string, ip: string, limit: number, windowSeconds: number) =>
   limitRate(db, sql<string>`${action}::text || ':' || ${ipNetwork(ip)}::text`, limit, windowSeconds);
+
+/** Counts for each person. Behind a demo account are many people, so there it counts for each address. */
+export const limitRateByPerson = (
+  db: Database, action: string, { userId, visitorIp }: AccessClaims, limit: number, windowSeconds: number,
+) => visitorIp ? limitRateByIp(db, `${action}:${userId}`, visitorIp, limit, windowSeconds)
+  : limitRate(db, `${action}:${userId}`, limit, windowSeconds);

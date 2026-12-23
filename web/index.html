@@ -5,14 +5,80 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#F5F2EB" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="robots" content="noindex" />
     <meta name="referrer" content="no-referrer" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Heimdall</title>
+    <title>Heimdall | Role-Based Access Control with a Tamper-Evident Audit Log</title>
+    <meta name="description" content="Heimdall gives each company its own roles, members and audit log. Every request is checked against a role, and every action is chained with SHA-256." />
+    <meta name="author" content="Fahim Ahmed Rafi" />
+    <link rel="canonical" href="https://heimdall.fahimrafi.dev/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Heimdall" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://heimdall.fahimrafi.dev/" />
+    <meta property="og:title" content="Heimdall | Every Action Verified. Every Gate Guarded." />
+    <meta property="og:description" content="Role-based access control for many companies, with a tamper-evident audit log. Designed and built by Fahim Ahmed Rafi." />
+    <meta property="og:image" content="https://heimdall.fahimrafi.dev/og-card.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Heimdall crest and the words: Every Action Verified. Every Gate Guarded." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Heimdall | Every Action Verified. Every Gate Guarded." />
+    <meta name="twitter:description" content="Role-based access control for many companies, with a tamper-evident audit log. Designed and built by Fahim Ahmed Rafi." />
+    <meta name="twitter:image" content="https://heimdall.fahimrafi.dev/og-card.jpg" />
+    <meta name="twitter:image:alt" content="The Heimdall crest and the words: Every Action Verified. Every Gate Guarded." />
+
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <!-- Data for search engines. A browser never runs it, so the policy against inline scripts stays as strict as it is. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "@id": "https://heimdall.fahimrafi.dev/#app",
+        "name": "Heimdall",
+        "url": "https://heimdall.fahimrafi.dev/",
+        "description": "A web dashboard for role-based access control in many separate companies, with a tamper-evident audit log.",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Web",
+        "image": "https://heimdall.fahimrafi.dev/og-card.jpg",
+        "inLanguage": "en",
+        "featureList": [
+          "Separate roles, members and audit log for each company",
+          "Four roles: Owner, Admin, Auditor and Member",
+          "Audit log chained with SHA-256 and checked against an outside anchor",
+          "Password check before dangerous actions",
+          "Refresh tokens that work once and reveal a stolen copy"
+        ],
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": {
+          "@type": "Person",
+          "@id": "https://fahimrafi.dev/#person",
+          "name": "Fahim Ahmed Rafi",
+          "url": "https://fahimrafi.dev/",
+          "sameAs": ["https://github.com/rfahimahmed2023-lab", "https://www.linkedin.com/in/fahim-ahmed-rafi-094b01397"]
+        }
+      }
+    </script>
     <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>Heimdall: Every Action Verified. Every Gate Guarded.</h1>
+        <p>Heimdall is a web dashboard for role-based access control with a tamper-evident audit log. Each company has its own roles, members and log, kept apart from every other company.</p>
+        <ul>
+          <li>Four roles: an Owner, Admins, Auditors and Members. The server refuses whatever a role does not allow.</li>
+          <li>Every action is chained to the one before it with SHA-256, so a changed or missing entry shows.</li>
+          <li>The newest hash is also kept outside the database, so even a rewritten database is found out.</li>
+          <li>Changing roles, removing people and exporting the log need the password again.</li>
+        </ul>
+        <p>Designed and built by <a href="https://fahimrafi.dev/">Fahim Ahmed Rafi</a>.</p>
+        <p>The dashboard itself needs JavaScript. Switch it on to sign in or to open the live demo.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
 import { sessions, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
+import { isDemoEmail, maskVisitor } from "../demo-access.js";
 import { createOutbox, type Mailer } from "../mail.js";
 import { confirmationEmail, passwordResetEmail } from "../mail/template.js";
 import { findMember, type Member } from "../orgs/access.js";
@@ -26,6 +27,8 @@ export interface SignedIn {
   accessToken: string;
   expiresIn: number;
   organizationId: string | null;
+  /** Only for a shared demo account, so that the dashboard can explain what is switched off. */
+  demo?: true;
   /** For the HttpOnly cookie. Never put it in a response body. */
   refreshToken: string;
 }
@@ -41,11 +44,16 @@ export interface AuthDependencies {
    * work done when an account exists. Keep it above the usual working time.
    */
   minimumResponseMs?: number;
+  /**
+   * On a public server the demo accounts can look but not change anything, and their visitors' addresses are masked.
+   * Off on a developer's machine, where the demo company is a place to try things.
+   */
+  guardDemo?: boolean;
 }
 
 export type AuthService = ReturnType<typeof createAuthService>;
 
-export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, minimumResponseMs = 400 }: AuthDependencies) {
+export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, minimumResponseMs = 400, guardDemo = false }: AuthDependencies) {
   const { send, link } = createOutbox(mailer, appOrigin);
 
   // ---------------------------------------------------------------- Helpers
@@ -55,6 +63,11 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
     if (result.status === "rejected") throw result.reason;
     return result.value;
   }
+
+  const isDemo = (email: string) => guardDemo && isDemoEmail(email);
+  const seenAs = (email: string, info: RequestInfo) => (isDemo(email) ? maskVisitor(info) : info);
+  const emailOf = async (tx: Transaction, userId: string) =>
+    (await tx.select({ email: users.email }).from(users).where(eq(users.id, userId)))[0]!.email;
 
   type Purpose = (typeof userTokenPurpose.enumValues)[number];
 
@@ -92,7 +105,8 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
     claims: AccessClaims, password: string, info: RequestInfo, failedAction: string, succeededAction?: string,
   ) {
     const [user] = await db.select().from(users).where(eq(users.id, claims.userId));
-    const attempt = await beginAttempt(db, { email: user!.email, ip: info.ip, userAgent: info.userAgent });
+    const attempt = await beginAttempt(
+      db, { email: user!.email, ip: info.ip, userAgent: info.userAgent }, { neverLock: isDemo(user!.email) });
     const matches = await verifyPassword(user!.passwordHash, password);
     await db.transaction(async (tx) => {
       await finishAttempt(tx, attempt.attemptId, matches ? null : "wrong_password");
@@ -114,10 +128,11 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
   /** Shared by plain sign-in and by the email confirmation link, so both get the same protection. */
   async function signIn(
-    credentials: { email: string; password: string }, info: RequestInfo, verificationToken?: string,
+    credentials: { email: string; password: string }, request: RequestInfo, verificationToken?: string,
   ): Promise<SignedIn> {
     const { email, password } = credentials;
-    const attempt = await beginAttempt(db, { email, ip: info.ip, userAgent: info.userAgent });
+    const info = seenAs(email, request);
+    const attempt = await beginAttempt(db, { email, ip: info.ip, userAgent: info.userAgent }, { neverLock: isDemo(email) });
     const [user] = await db.select().from(users).where(eq(users.email, email));
     const matches = await verifyPassword(user?.passwordHash, password);
 
@@ -166,14 +181,16 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
       const organizationId = company?.id ?? null;
 
       const { sessionId, refreshToken } = await startSession(tx, {
-        userId: user.id, activeOrganizationId: organizationId, ip: info.ip, userAgent: info.userAgent,
+        userId: user.id, activeOrganizationId: organizationId, ip: info.masked ? null : info.ip, userAgent: info.userAgent,
       });
       if (verificationToken) {
         await audit(tx, info, organizationId, user.id, { action: "auth.email_verified", outcome: "success", sessionId });
       }
       await audit(tx, info, organizationId, user.id, { action: "auth.login_succeeded", outcome: "success", sessionId });
       const accessToken = await newAccessToken({ userId: user.id, sessionId, organizationId });
-      return { accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, refreshToken };
+      return {
+        accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, refreshToken, ...(info.masked && { demo: true }),
+      };
     });
   }
 
@@ -232,7 +249,8 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
     // -------------------------------------------------------------- Password reset
 
     /** Works during a lockout, so nobody can keep a user out by failing on purpose. */
-    forgotPassword: (email: string, info: RequestInfo): Promise<void> => evenTiming(async () => {
+    forgotPassword: (email: string, request: RequestInfo): Promise<void> => evenTiming(async () => {
+      const info = seenAs(email, request);
       await limitRateByIp(db, "forgot", info.ip, 20, HOUR);
       await limitRate(db, `forgot:${email}`, 5, HOUR);
       const [user] = await db.select().from(users).where(and(eq(users.email, email), eq(users.status, "active")));
@@ -292,11 +310,12 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
     // -------------------------------------------------------------- Sessions
 
-    async refresh(token: string, info: RequestInfo): Promise<SignedIn> {
+    async refresh(token: string, request: RequestInfo): Promise<SignedIn> {
       const signedIn = await db.transaction(async (tx) => {
         const result = await rotateRefreshToken(tx, token);
         if (result.status === "invalid") return undefined;
         const { id: sessionId, userId, activeOrganizationId } = result.session;
+        const info = seenAs(await emailOf(tx, userId), request);
         if (result.status === "reused") {
           await auditEverywhere(tx, info, userId, null, {
             action: "auth.refresh_token_reused", outcome: "denied", severity: "critical", sessionId,
@@ -313,6 +332,7 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
         const accessToken = await newAccessToken({ userId, sessionId, organizationId });
         return {
           accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, refreshToken: result.refreshToken,
+          ...(info.masked && { demo: true as const }),
         };
       });
       if (!signedIn) throw notSignedIn();
@@ -324,24 +344,24 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
       await db.transaction(async (tx) => {
         const session = await findSession(tx, token);
         if (!session || !(await revokeSession(tx, session.id, "logout"))) return;
-        await audit(tx, info, session.activeOrganizationId, session.userId, {
+        await audit(tx, seenAs(await emailOf(tx, session.userId), info), session.activeOrganizationId, session.userId, {
           action: "auth.logged_out", outcome: "success", sessionId: session.id,
         });
       });
     },
 
     /** Checks the token, then the session behind it, so revoking a session takes effect at once. */
-    async authenticate(accessToken: string): Promise<AccessClaims> {
+    async authenticate(accessToken: string, ip: string): Promise<AccessClaims> {
       const claims = await verifyAccessToken(jwtKey, accessToken);
       if (!claims) throw notSignedIn();
-      const [live] = await db.select({ id: sessions.id }).from(sessions)
+      const [live] = await db.select({ email: users.email }).from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId))
         .where(and(
           eq(sessions.id, claims.sessionId), eq(sessions.userId, claims.userId), isNull(sessions.revokedAt),
           gt(sessions.expiresAt, new Date()), eq(users.status, "active"),
         ));
       if (!live) throw notSignedIn();
-      return claims;
+      return isDemo(live.email) ? { ...claims, visitorIp: ip } : claims;
     },
 
     /**
@@ -381,7 +401,9 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
         });
       });
       const accessToken = await newAccessToken({ ...claims, organizationId });
-      return { accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId };
+      return {
+        accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, ...(claims.visitorIp && { demo: true as const }),
+      };
     },
 
     async me(claims: AccessClaims) {
@@ -428,12 +450,16 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
         && proof.organizationId === claims.organizationId;
     },
 
+    /** A visitor of the demo sees only their own device. The others belong to strangers. */
     async listSessions(claims: AccessClaims) {
       const rows = await db.select({
         id: sessions.id, ip: sessions.ip, userAgent: sessions.userAgent,
         createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt,
       }).from(sessions)
-        .where(and(eq(sessions.userId, claims.userId), isNull(sessions.revokedAt), gt(sessions.expiresAt, new Date())))
+        .where(and(
+          eq(sessions.userId, claims.userId), isNull(sessions.revokedAt), gt(sessions.expiresAt, new Date()),
+          claims.visitorIp ? eq(sessions.id, claims.sessionId) : undefined,
+        ))
         .orderBy(desc(sessions.lastSeenAt));
       return rows.map((row) => ({ ...row, current: row.id === claims.sessionId }));
     },

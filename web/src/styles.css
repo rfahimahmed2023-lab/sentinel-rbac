@@ -170,7 +170,12 @@ html[data-theme="light"][data-mood="alert"] { --wash-gold: rgb(176 24 28 / 0.1);
       radial-gradient(circle at 1px 1px, var(--dots) 1px, transparent 1.5px) 0 0 / 32px 32px;
   }
   body::after { background: url("./grain.svg"); opacity: var(--grain); }
-  #root { @apply min-h-dvh; }
+  #root:not(:empty) { @apply min-h-dvh; }
+  /* The summary in index.html, for visitors without JavaScript. */
+  noscript main { @apply mx-auto block max-w-[68ch] space-y-5 px-6 py-16; }
+  noscript h1 { @apply text-[clamp(30px,5vw,44px)] leading-tight; }
+  noscript ul { @apply list-disc space-y-2 pl-6; }
+  noscript a { @apply font-semibold underline; }
   button, a, summary, [role="menuitem"], [role="option"] { touch-action: manipulation; }
   button:not(:disabled), summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }

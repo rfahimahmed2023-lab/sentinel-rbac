@@ -5,7 +5,7 @@ import { createAnchorService } from "./anchor/service.js";
 import { createAuditService } from "./audit/service.js";
 import { createLeakCheck } from "./auth/leaked-passwords.js";
 import { createAuthService } from "./auth/service.js";
-import { loadConfig } from "./config.js";
+import { guardsDemo, loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
 import { createApp } from "./http/app.js";
 import { clientIp } from "./http/client-ip.js";
@@ -18,7 +18,7 @@ const { db, close } = await connect(config.DATABASE_URL);
 const shared = { db, mailer: mailerFor(config), appOrigin: config.APP_ORIGIN, isLeaked: createLeakCheck() };
 const anchors = createAnchorService({ db, store: anchorStoreFor(config), key: config.ANCHOR_SECRET });
 const app = createApp({
-  auth: createAuthService({ ...shared, jwtKey: config.JWT_SECRET }),
+  auth: createAuthService({ ...shared, jwtKey: config.JWT_SECRET, guardDemo: guardsDemo(config) }),
   orgs: createOrganizationService(shared),
   audit: createAuditService({ db, anchors }),
   appOrigin: config.APP_ORIGIN,

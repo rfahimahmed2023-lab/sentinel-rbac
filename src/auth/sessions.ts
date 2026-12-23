@@ -29,7 +29,7 @@ async function issueToken(
 /** Call only after the password check. The returned token is shown once and cannot be recovered. */
 export async function startSession(
   tx: Transaction,
-  device: { userId: string; activeOrganizationId: string | null; ip: string; userAgent: string | null },
+  device: { userId: string; activeOrganizationId: string | null; ip: string | null; userAgent: string | null },
 ): Promise<{ sessionId: string; refreshToken: string }> {
   const [session] = await tx
     .insert(sessions)

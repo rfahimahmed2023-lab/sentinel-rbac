@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Laptop, Smartphone } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ApiError } from "../api/client";
-import { useApi, useMe, useSessions } from "../api/context";
+import { useApi, useMe, useSession, useSessions } from "../api/context";
 import type { Session } from "../api/types";
 import { describeDevice, formatAgo, formatClock, formatTime, visible } from "../lib/format";
 import { useCountdown, usePageTitle } from "../lib/hooks";
@@ -18,7 +18,7 @@ export function SecurityPage() {
   return (
     <div className="space-y-8 md:space-y-10">
       <PageHeader title={<>Active <Accent>Sessions.</Accent></>}>Your devices and your password. Both apply to every company you belong to.</PageHeader>
-      <div className="grid items-start gap-10 xl:grid-cols-[1fr_440px]"><Devices /><ChangePassword /></div>
+      <div className="grid items-start gap-10 xl:grid-cols-[1fr_440px]"><Devices />{useSession().demo ? <DemoPassword /> : <ChangePassword />}</div>
     </div>
   );
 }
@@ -28,6 +28,7 @@ function Devices() {
   const queryClient = useQueryClient();
   const { data, error, refetch } = useSessions();
   const user = useMe().data?.user;
+  const { demo } = useSession();
   const [ending, setEnding] = useState<Session | null>(null);
   async function end(session: Session) {
     await api.call(`/v1/auth/sessions/${session.id}`, { method: "DELETE" });
@@ -47,7 +48,7 @@ function Devices() {
                     {user && <UserAvatar name={user.name} url={user.avatarUrl} size={40} />}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2"><Icon className="size-[18px] shrink-0 text-muted" aria-hidden /><span className="font-semibold" title={visible(session.userAgent ?? "")}>{describeDevice(session.userAgent)}</span>{session.current && <Badge tone="gold">This device</Badge>}</div>
-                      <div className="flex flex-wrap gap-x-4 text-cell font-medium text-muted"><span className="data">{session.ip ?? "Unknown address"}</span><span title={formatTime(session.lastSeenAt)}>Last active {formatAgo(session.lastSeenAt)}</span><span>Signed in {formatAgo(session.createdAt)}</span></div>
+                      <div className="flex flex-wrap gap-x-4 text-cell font-medium text-muted"><span className="data">{session.ip ?? (demo ? "Address masked in the demo" : "Unknown address")}</span><span title={formatTime(session.lastSeenAt)}>Last active {formatAgo(session.lastSeenAt)}</span><span>Signed in {formatAgo(session.createdAt)}</span></div>
                     </div>
                     {!session.current && <Button look="danger" onClick={() => setEnding(session)}>Revoke</Button>}
                   </li>
@@ -61,6 +62,13 @@ function Devices() {
     </section>
   );
 }
+
+const DemoPassword = () => (
+  <section className="space-y-5">
+    <h2 className="text-section">Change password</h2>
+    <p className="panel p-6 text-cell text-muted">Every visitor of the demo signs in with the same password, so it stays as it is. For the same reason you see only your own visit here. In your own workspace this is where you choose a new password and sign out lost devices.</p>
+  </section>
+);
 
 function ChangePassword() {
   const api = useApi();

@@ -5,12 +5,14 @@ import { type Database, setContext, type Transaction } from "../db/client.js";
 import { memberships, organizations } from "../db/schema/index.js";
 import type { AccessClaims } from "./access-token.js";
 import { AccessDenied, type DenialDetails } from "./errors.js";
-import { limitRate } from "./throttle.js";
+import { limitRateByPerson } from "./throttle.js";
 
 export interface RequestInfo {
   ip: string;
   userAgent: string | null;
   requestId: string;
+  /** The address serves only to slow down abuse and is never written where other people can read it. */
+  masked?: true;
 }
 
 export type EventDetails = Pick<NewAuditEvent, "action" | "outcome"> &
@@ -18,11 +20,11 @@ export type EventDetails = Pick<NewAuditEvent, "action" | "outcome"> &
 
 /** Writes to one company's chain, or to the no-company chain. Changes the context, so call it last. */
 export async function audit(
-  tx: Transaction, info: RequestInfo, organizationId: string | null, userId: string | null, event: EventDetails,
+  tx: Transaction, { masked, ip, ...request }: RequestInfo, organizationId: string | null, userId: string | null, event: EventDetails,
 ): Promise<void> {
   await setContext(tx, { ...(organizationId && { organizationId }), ...(userId && { userId }) });
   await recordAuditEvent(tx, {
-    ...event, ...info, organizationId, actorUserId: userId, actorType: userId ? "user" : "anonymous",
+    ...event, ...request, ip: masked ? null : ip, organizationId, actorUserId: userId, actorType: userId ? "user" : "anonymous",
   });
 }
 
@@ -57,7 +59,7 @@ export async function auditEverywhere(
 export async function recordDenial(
   db: Database, claims: AccessClaims, info: RequestInfo, { targetType, targetId, ...changes }: DenialDetails,
 ): Promise<void> {
-  await limitRate(db, `denied:${claims.userId}`, 100, 15 * 60);
+  await limitRateByPerson(db, "denied", claims, 100, 15 * 60);
   await db.transaction((tx) => audit(tx, info, claims.organizationId, claims.userId, {
     action: "access.denied", outcome: "denied", severity: "warning", sessionId: claims.sessionId, changes,
     ...(targetType && { targetType }), ...(targetId && { targetId }),

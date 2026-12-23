@@ -30,8 +30,11 @@ Everything named `VITE_*` is public, so no secret may go there.
 Run `npm run demo:seed` once in the parent folder. It fills a local database with the company Bifrost Freight. The button
 then signs in as an Auditor, who can look at everything and change nothing. `.env.development` holds the accounts, and only
 `npm run dev` reads that file, so a build has no demo button and no switcher. For a public demo, set the values from
-`.env.production.example` in the build, and never a real account: anyone can read them in the page. On a public server only the
-Auditor has the public password, so there is nobody else to switch to.
+`.env.production.example` in the build, and never a real account: anyone can read them in the page.
+
+On a public server the API marks the demo accounts in each token answer (`demo: true`) and refuses every change they ask for. The app
+then sends no such request, asks for no password, and says why. The rules are in
+[docs/deploy.md](../docs/deploy.md#7-optional-the-public-live-demo). `GUARD_DEMO=true` in the API's `.env` shows them locally.
 
 - **Viewing as** in the top bar changes to the Owner, the Admin, the Auditor or the Member with one click. Each change is a real
   `POST /v1/auth/login`. The session before it is ended, and everything that was loaded for the last person is dropped.
@@ -55,6 +58,13 @@ Auditor has the public password, so there is nobody else to switch to.
 | `src/brand/` | Logo, role badges and status animations, with the slots for your own artwork |
 | `src/lib/theme.tsx`, `public/theme.js` | The light and dark themes. The second file sets the theme before the first paint |
 | `src/styles.css` | Colors of both themes, type scale and radii |
+
+## Search engines and link previews
+
+`index.html` holds the title, description, canonical link, preview tags, a `SoftwareApplication` description as JSON-LD and a summary
+for visitors without JavaScript. `public/` holds `robots.txt`, `sitemap.xml`, the icons and `og-card.jpg` (1200 by 630). The address
+`https://heimdall.fahimrafi.dev` is written in these files, and `test/publishing.test.ts` checks that they agree. The JSON-LD is the only
+inline script. A browser never runs that type, so the content security policy still allows no inline scripts.
 
 ## Pages and themes
 
@@ -118,7 +128,7 @@ are missing keep the built-in version.
 
 | File | Used for |
 | --- | --- |
-| `heimdall-crest.svg` | The logo. The helmet is there now, so replace the file. The browser tab has its own copy in `public/favicon.svg` |
+| `heimdall-crest.svg` | The logo. The helmet is there now, so replace the file. The browser tab has its own copies in `public/`: `favicon.svg`, `favicon.ico` (16, 32 and 48 px) and `favicon-96.png` for search results |
 | `role-owner.svg`, `role-admin.svg`, `role-auditor.svg`, `role-member.svg` | The role badges |
 | `bifrost-unlock.json` | Signing in |
 | `chain-verified.json` | A check that found nothing wrong |

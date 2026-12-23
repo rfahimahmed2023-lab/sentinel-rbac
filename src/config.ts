@@ -17,6 +17,8 @@ const base = z.object({
   PORT: z.coerce.number().int().default(3000),
   /** How many reverse proxies you run in front of the app. Wrong values let callers fake their IP address. */
   TRUSTED_PROXIES: z.coerce.number().int().min(0).default(0),
+  /** Tries the rules for the public demo on your own machine. A public server always has them. */
+  GUARD_DEMO: z.literal("true").optional(),
 });
 
 const anchor = z.discriminatedUnion("ANCHOR_STORE", [
@@ -60,6 +62,10 @@ const schema = z.preprocess(
 );
 
 export type Config = z.infer<typeof schema>;
+
+/** Only a dashboard on localhost may leave its demo accounts open. */
+export const guardsDemo = ({ NODE_ENV, APP_ORIGIN, GUARD_DEMO }: Config): boolean =>
+  NODE_ENV === "production" || !isLocal(APP_ORIGIN) || GUARD_DEMO === "true";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const result = schema.safeParse(env);

@@ -3,14 +3,16 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
+import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import type { AuditService } from "../audit/service.js";
 import type { AccessClaims } from "../auth/access-token.js";
-import { AccessDenied, AppError, forbidden, notFound, notSignedIn } from "../auth/errors.js";
+import { AccessDenied, AppError, demoRefusal, forbidden, notFound, notSignedIn } from "../auth/errors.js";
 import type { AuthService, SignedIn } from "../auth/service.js";
 import { SESSION_LIFETIME_MS } from "../auth/sessions.js";
 import type { RequestInfo } from "../auth/trail.js";
+import { maskVisitor } from "../demo-access.js";
 import type { Member } from "../orgs/access.js";
 import type { CompanyClaims, OrganizationService } from "../orgs/service.js";
 import { type CompanyRoute, companyRoutes } from "./company-routes.js";
@@ -71,17 +73,32 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
     await next();
   };
 
-  const signedIn: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const known: MiddlewareHandler<AppEnv> = async (c, next) => {
     const [scheme, accessToken] = (c.req.header("authorization") ?? "").split(" ");
     if (scheme?.toLowerCase() !== "bearer" || !accessToken) throw notSignedIn();
-    c.set("claims", await auth.authenticate(accessToken));
+    c.set("claims", await auth.authenticate(accessToken, c.var.info.ip));
+    if (c.var.claims.visitorIp) c.set("info", maskVisitor(c.var.info));
     await next();
   };
 
+  /** Outside a company, a demo account may only look, enter its password, and end its own visit. */
+  const lookOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
+    const { claims, info } = c.var;
+    const { method, path } = c.req;
+    const allowed = ["/v1/auth/step-up", "/v1/auth/switch-organization", `/v1/auth/sessions/${claims.sessionId}`];
+    if (claims.visitorIp && method !== "GET" && !allowed.includes(path)) {
+      // The pattern and not the path, which is free text that other visitors would read in the log.
+      await auth.deny(claims, info, demoRefusal({ method, path: routePath(c, -1) }));
+    }
+    await next();
+  };
+  const signedIn: MiddlewareHandler<AppEnv> = (c, next) => known(c, () => lookOnly(c, next) as Promise<void>);
+
   /**
    * The only way into a company route. In order: the token must be for this company and the user an
-   * active member (404), the member must hold the route's permission (403), and dangerous routes
-   * need a fresh password check (403). Only then does the handler run or read the request body.
+   * active member (404), the member must hold the route's permission (403), a demo account may
+   * change nothing (403), and dangerous routes need a fresh password check (403). Only then does
+   * the handler run or read the request body.
    */
   const guard = (route: CompanyRoute) => async (c: Context<AppEnv>) => {
     const { claims, info } = c.var;
@@ -94,6 +111,7 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
     if (route.permission !== "any member" && !member.permissions.has(route.permission)) {
       return auth.deny(claims, info, forbidden({ reason: "missing_permission", permission: route.permission, ...at }));
     }
+    if (claims.visitorIp && route.method !== "GET" && !route.demo) return auth.deny(claims, info, demoRefusal(at));
     if (route.stepUp && !(await auth.hasSteppedUp(claims, c.req.header("x-step-up-token") ?? ""))) {
       return auth.deny(claims, info, new AccessDenied(403, "step_up_required", "Enter your password again to continue.", {
         reason: "step_up_required", ...at,
@@ -223,8 +241,8 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
       return c.body(null, 204);
     });
 
-  const orgRoutes = new Hono<AppEnv>().use(signedIn);
-  orgRoutes.post("/", async (c) =>
+  const orgRoutes = new Hono<AppEnv>().use(known);
+  orgRoutes.post("/", lookOnly, async (c) =>
     c.json(await orgs.create(c.var.claims, (await body(c, schemas.createCompany)).name, c.var.info), 201));
   for (const route of companyRoutes(orgs, audit)) {
     orgRoutes.on(route.method, `/:orgId${route.path === "/" ? "" : route.path}`, guard(route));

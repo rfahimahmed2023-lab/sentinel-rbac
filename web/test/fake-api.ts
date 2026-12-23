@@ -34,7 +34,7 @@ export const refusal = (status: number, code: string, message = "Refused.", head
 export const DEMO = (Object.keys(GRANTS) as SystemRole[]).map((role) => ({ role, id: `demo-${role}`, name: `Demo ${role}`, email: `demo-${role}@example.com` }));
 
 /** Stands in for the backend behind fetch, with its tokens, one-use refresh cookie and step-up rule. */
-export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) {
+export function fakeApi({ role = "owner" as SystemRole, signedIn = true, guardDemo = false } = {}) {
   let me = { role, id: "me", name: "Me Myself", email: "me@example.com" };
   const calls: Call[] = [];
   const overrides = new Map<string, (call: Call) => Answer | undefined>();
@@ -48,7 +48,7 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
   const token = () => {
     const accessToken = `access-${++issued}`;
     live.set(accessToken, me);
-    return { body: { accessToken, expiresIn: 900, organizationId } };
+    return { body: { accessToken, expiresIn: 900, organizationId, ...(guardDemo && me.id.startsWith("demo-") && { demo: true }) } };
   };
   let avatarUrl: string | null = null;
   const steppedUp = (call: Call) => (call.headers.get("X-Step-Up-Token") === "step-up-secret" ? undefined : refusal(403, "step_up_required"));
@@ -64,7 +64,7 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
     if (key === "POST /v1/auth/login") {
       if (body?.password !== PASSWORD) return refusal(401, "invalid_credentials", "The email or password is incorrect.");
       cookie = true;
-      me = DEMO.find(({ email }) => email === body.email) ?? me;
+      me = DEMO.find(({ email }) => email === body.email) ?? { role, id: "me", name: "Me Myself", email: "me@example.com" };
       return token();
     }
     if (key === "POST /v1/auth/logout") { cookie = false; return { status: 204 }; }

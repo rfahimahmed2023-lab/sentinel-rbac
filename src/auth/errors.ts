@@ -35,5 +35,9 @@ export const notFound = () => new AppError(404, "not_found", "Not found.");
 
 export const forbidden = (details: DenialDetails) =>
   new AccessDenied(403, "forbidden", "You are not allowed to do this.", details);
+export const demoRefusal = (at: { method: string; path: string }) =>
+  new AccessDenied(403, "demo_account", "Many people share this demo account, so it can look at everything but change nothing.", {
+    reason: "demo_account", ...at,
+  });
 /** Used for things in other companies too, so the answer never confirms that they exist. */
 export const hidden = (details: DenialDetails) => new AccessDenied(404, "not_found", "Not found.", details);

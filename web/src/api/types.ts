@@ -8,7 +8,8 @@ export type Permission = (typeof PERMISSIONS)[number];
 export type SystemRole = "owner" | "admin" | "auditor" | "member";
 export type Severity = "info" | "warning" | "critical";
 
-export interface TokenResponse { accessToken: string; expiresIn: number; organizationId: string | null }
+/** `demo` marks one of the shared accounts of the public demo, for which the server refuses every change. */
+export interface TokenResponse { accessToken: string; expiresIn: number; organizationId: string | null; demo?: true }
 export interface Company { id: string; name: string; slug: string }
 export interface Me { user: { id: string; email: string; name: string; avatarUrl: string | null }; organizations: Company[]; activeOrganizationId: string | null }
 export interface Role { id: string; name: string; description: string | null; systemRole: SystemRole | null; permissions: Permission[] }

@@ -26,9 +26,9 @@ export const LEAKED_PASSWORD = "Leaked password 1, long enough";
 export const isLeaked = async (password: string) => (password === LEAKED_PASSWORD ? "leaked" as const : "clear" as const);
 
 const outbox: Mail[] = [];
-export function buildApp(minimumResponseMs: number, changes: Partial<AppOptions> = {}) {
+export function buildApp(minimumResponseMs: number, changes: Partial<AppOptions> = {}, { guardDemo = false } = {}) {
   const shared = { db, isLeaked, appOrigin: ORIGIN, mailer: { send: async (mail: Mail) => { outbox.push(mail); } } };
-  const auth = createAuthService({ ...shared, jwtKey, minimumResponseMs });
+  const auth = createAuthService({ ...shared, jwtKey, minimumResponseMs, guardDemo });
   const orgs = createOrganizationService(shared);
   const audit = createAuditService({ db, anchors });
   return createApp({
@@ -90,8 +90,7 @@ export class Browser {
 }
 
 /** Signs up through the real endpoints and confirms the emailed link. */
-export async function signUp(organizationName = "Acme") {
-  const email = randomEmail();
+export async function signUp(organizationName = "Acme", email = randomEmail()) {
   const browser = new Browser();
   await browser.post("/auth/register", { email, name: "Test", password: PASSWORD, organizationName });
   const result = await browser.post("/auth/verify-email", { token: tokenFrom(mailTo(email)[0]), password: PASSWORD });
@@ -113,9 +112,8 @@ export async function roleId(organizationId: string, role: SystemRole): Promise<
 }
 
 /** Adds a signed-in member through the real invite endpoints. `by` must have stepped up. */
-export async function join(by: Browser, role: SystemRole) {
+export async function join(by: Browser, role: SystemRole, email = randomEmail()) {
   const { organizationId } = by;
-  const email = randomEmail();
   const invited = await by.post(`/orgs/${organizationId}/invitations`, { email, roleId: await roleId(organizationId, role) });
   if (invited.status !== 201) throw new Error(`invite failed: ${JSON.stringify(invited.body)}`);
   const browser = new Browser();

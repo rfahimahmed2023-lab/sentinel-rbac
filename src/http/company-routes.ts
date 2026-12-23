@@ -19,6 +19,8 @@ export interface CompanyRoute {
   permission: Permission | "any member";
   /** Needs a password check from the last five minutes. */
   stepUp?: true;
+  /** Open to the shared demo accounts although it is not a GET. It must change nothing but the audit log. */
+  demo?: true;
   handle: (c: Context<AppEnv>) => Promise<Response>;
 }
 
@@ -120,11 +122,11 @@ export function companyRoutes(orgs: OrganizationService, audit: AuditService): C
         return c.json(await audit.list(c.var.company, filters, { limit, cursor }));
       } },
     // These write to the log themselves, so they are POST: a link or a prefetch cannot trigger them.
-    { method: "POST", path: "/audit-events/verify", permission: "audit.read",
+    { method: "POST", path: "/audit-events/verify", permission: "audit.read", demo: true,
       handle: async (c) => c.json(await audit.verify(c.var.company, c.var.info)) },
-    { method: "POST", path: "/audit-events/anchor", permission: "audit.read",
+    { method: "POST", path: "/audit-events/anchor", permission: "audit.read", demo: true,
       handle: async (c) => c.json(await audit.anchor(c.var.company, c.var.info)) },
-    { method: "POST", path: "/audit-events/export", permission: "audit.export", stepUp: true,
+    { method: "POST", path: "/audit-events/export", permission: "audit.export", stepUp: true, demo: true,
       handle: async (c) => {
         const { format, ...filters } = await body(c, schemas.auditExport);
         const file = exportFile(format, await audit.startExport(c.var.company, filters, format, c.var.info));

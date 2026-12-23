@@ -129,8 +129,8 @@ show the pages but cannot sign in, because the API accepts only `APP_ORIGIN`.
 
 ## 7. Optional: the public live demo
 
-The demo password is public. So the seed refuses to run here until you ask for it, and then **only the Auditor gets that password**. The
-Owner, the Admin and the Members get a random one that nobody knows.
+The demo has four accounts, one for each role, and everyone knows their password. Two things keep that safe: the seed refuses to run
+here until you ask for it, and the API treats these accounts differently from all others (`guardDemo` in `src/auth/service.ts`).
 
 1. In a shell of the API service (`railway ssh`, or the Shell tab on Render):
 
@@ -138,16 +138,25 @@ Owner, the Admin and the Members get a random one that nobody knows.
    ALLOW_PUBLIC_DEMO=true node dist/seed-demo.js
    ```
 
-   Do not add the flag to the variables of the service.
+   Do not add the flag to the variables of the service. Run the same command again to restore the accounts, should you ever need to.
 2. In Vercel, set the three `VITE_DEMO_*` variables from `web/.env.production.example`, then deploy again. Without them the website has
    no "Explore Live Demo" button.
 
-Know this before you switch it on:
+What the API does for every account that ends in `@heimdall.example`:
 
-- **Visitors share one account.** The audit log and the list of signed-in devices show the IP address and browser of every visitor to
-  all the others. Say so on the page, or leave the demo off.
-- Any visitor can change the shared password or photo, or sign the others out. The command above restores the account, for example
-  from a daily cron job.
+| | On a public server |
+| --- | --- |
+| Look around as Owner, Admin, Auditor or Member | Yes, with the real permissions of each role |
+| Check the chain, create an anchor, export the log | Yes, within the usual limits |
+| Invite, change roles, suspend, remove, transfer ownership, rename, create a company | Refused and logged |
+| Change the password or the photo, sign out other visitors | Refused and logged |
+| Emails to a demo account, for example "Forgot password" | Never sent |
+| IP address of a visitor | Not in the audit log, the export or the device list. Only the limits on requests keep it, for up to 30 days |
+| Browser of a visitor | Only its kind, such as Chrome on macOS |
+| Wrong passwords | Slow down the address they come from. They never lock the account for the other visitors |
+
+It is always on when `NODE_ENV` is `production` or `APP_ORIGIN` is not on localhost. To see it on your own machine, start the API with
+`GUARD_DEMO=true` in `.env`. Without it, the demo accounts on your machine can do everything their role allows.
 
 ## 8. Check it
 
@@ -162,5 +171,21 @@ Know this before you switch it on:
 - [ ] In the S3 console, the new object under `anchors/` shows a retention date, and deleting that version is refused.
 - [ ] The log of the API shows `Job anchor` every 15 minutes, with `mismatch`, `untrusted` and `unavailable` at 0. Set an alert for
       the word `ALERT`.
-- [ ] The Privacy and Terms texts, the trust line and the company name are true. Search engines are told to stay away (`noindex` in
-      `web/index.html`), so remove that line if you want the page to be found.
+- [ ] If the demo is on: open it, switch through the four roles, and try to remove a member. The page must say that changes are switched
+      off, and your visit in the audit log must have no IP address.
+- [ ] The Privacy and Terms texts, the trust line and the company name are true.
+
+## 9. Let Google find it
+
+The page may be indexed as soon as it is online. `web/index.html` holds the title, description, canonical link, link preview and the
+data for search engines. `web/public/` holds `robots.txt`, `sitemap.xml`, the icons and the preview picture `og-card.jpg`.
+
+1. In [Google Search Console](https://search.google.com/search-console), add the property `https://heimdall.fahimrafi.dev` and confirm it with the
+   DNS record it shows. If `fahimrafi.dev` is already there as a domain property, it covers this address too.
+2. Under Sitemaps, submit `https://heimdall.fahimrafi.dev/sitemap.xml`. Under URL inspection, enter the start page and choose
+   **Request indexing**.
+3. Link to Heimdall from `fahimrafi.dev`. A link from a site that Google already knows helps more than any tag.
+4. Check the data with the [Rich Results Test](https://search.google.com/test/rich-results) and the preview by sending yourself the link.
+   Google shows a rich result for software only with real ratings, so expect a note that they are missing. Do not invent any.
+
+If the address ever changes, change it in `web/index.html`, `web/public/robots.txt` and `web/public/sitemap.xml`. A test compares them.

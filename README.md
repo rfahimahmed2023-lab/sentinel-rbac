@@ -21,7 +21,7 @@ npm run dev          # API on http://localhost:3000, emails printed in the termi
 
 `npm run demo:seed` adds an example company, Bifrost Freight, for the "Explore Live Demo" button. Its password is public,
 so it refuses to run in production or on a database that is not local, unless `ALLOW_PUBLIC_DEMO=true` says that this is
-intended ([how](docs/deploy.md#7-optional-the-public-live-demo)). After an update, run `npm run db:migrate` again.
+intended. On a public server its accounts can look at everything and change nothing ([details](docs/deploy.md#7-optional-the-public-live-demo)). After an update, run `npm run db:migrate` again.
 
 Then, in a second terminal, the app on http://localhost:5173:
 
@@ -53,7 +53,7 @@ npm run dev
 | `src/anchor/` | External copies of the audit head: signing, the check, and the file, S3 and webhook stores |
 | `drizzle/0008_hardening.sql` | Functions for the anchor and clean-up jobs |
 | `drizzle/0009_avatars.sql` | Profile photos |
-| `src/seed-demo.ts`, `src/demo-access.ts` | The example company, and where it may go |
+| `src/seed-demo.ts`, `src/demo-access.ts` | The example company, where it may go, and who counts as a demo account |
 | `src/auth/leaked-passwords.ts` | The Have I Been Pwned lookup |
 | `src/mail.ts`, `src/mail/` | Email interface with console, SMTP and Resend transports |
 | `src/mail/template.ts` | The words and the HTML layout of the emails with a link |
