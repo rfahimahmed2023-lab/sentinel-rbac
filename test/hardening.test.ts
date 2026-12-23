@@ -3,6 +3,7 @@ import { createServer, type Socket } from "node:net";
 import { sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createLeakCheck } from "../src/auth/leaked-passwords.js";
+import { hashPassword } from "../src/auth/password.js";
 import { loadConfig } from "../src/config.js";
 import { cleanUp } from "../src/jobs.js";
 import { createResendMailer } from "../src/mail/resend.js";
@@ -17,7 +18,7 @@ const quiet = () => vi.spyOn(console, "error").mockImplementation(() => {});
 const refused = { status: 400, body: { error: { code: "password_leaked" } } };
 
 describe("the leaked-password lookup", () => {
-  const password = "correct horse battery staple";
+  const password = "Correct-Horse7-Battery-Staple";
   const hash = createHash("sha1").update(password).digest("hex").toUpperCase();
   const answering = (text: string, status = 200) => {
     const calls: [string, RequestInit][] = [];
@@ -72,7 +73,7 @@ describe("leaked passwords", () => {
     await new Browser().post("/auth/password/forgot", { email });
     const token = tokenFrom(mailTo(email).at(-1));
     expect(await new Browser().post("/auth/password/reset", { token, password: LEAKED_PASSWORD })).toMatchObject(refused);
-    expect((await new Browser().post("/auth/password/reset", { token, password: "a brand new long password" })).status).toBe(204);
+    expect((await new Browser().post("/auth/password/reset", { token, password: "A brand new long password 2" })).status).toBe(204);
   });
 
   it("are refused when joining by invitation", async () => {
@@ -99,8 +100,36 @@ describe("leaked passwords", () => {
   });
 });
 
+describe("the five password rules", () => {
+  const weak: [string, string][] = [
+    ["Heimdall!2026", "15 characters"], ["heimdall!demo2026", "uppercase"], ["HEIMDALL!DEMO2026", "lowercase"],
+    ["Heimdall!Demo-Password", "number"], ["HeimdallDemo2026", "special character"],
+  ];
+
+  it("apply to sign-up, invitations, reset links and changes, and each answer names the missing one", async () => {
+    const { browser } = await signUp();
+    const token = "x".repeat(43);
+    for (const [password, missing] of weak) {
+      for (const answer of [
+        await new Browser().post("/auth/register", { email: randomEmail(), name: "A", password, organizationName: "A" }),
+        await new Browser().post("/auth/invitations/register", { token, name: "X", password }),
+        await new Browser().post("/auth/password/reset", { token, password }),
+        await browser.post("/auth/password/change", { currentPassword: PASSWORD, newPassword: password }),
+      ]) {
+        expect(answer).toMatchObject({ status: 400, body: { error: { code: "invalid_request", message: expect.stringContaining(missing) } } });
+      }
+    }
+  });
+
+  it("do not lock out a person whose password is older than them", async () => {
+    const { email } = await signUp();
+    await owner.query("update users set password_hash = $1 where email = $2", [await hashPassword("only lowercase words"), email]);
+    expect((await new Browser().login(email, "only lowercase words")).status).toBe(200);
+  });
+});
+
 describe("changing a password", () => {
-  const next = "a different long password";
+  const next = "A different long password 4";
 
   it("needs the current one, refuses a leaked one, and signs out only the other devices", async () => {
     const { browser, email, organizationId } = await signUp();

@@ -2,9 +2,10 @@
  * Fills a demo company through the real API, for "Explore Live Demo" on the start page. For local use only:
  * its password is public, so it refuses to run in production or against a database on another machine.
  */
-import { eq, sql } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 import { createAnchorService } from "./anchor/service.js";
 import { createAuditService } from "./audit/service.js";
+import { hashPassword } from "./auth/password.js";
 import { createAuthService } from "./auth/service.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
@@ -18,7 +19,7 @@ import { anchorStoreFor } from "./wiring.js";
 const OWNER = { email: "fahim@heimdall.example", name: "Fahim Ahmed Rafi" };
 /** Where "Explore Live Demo" begins. It can look at everything and change nothing. */
 const VISITOR = { email: "demo@heimdall.example", name: "Demo Visitor" };
-const PASSWORD = "explore-heimdall-demo";
+const PASSWORD = "Heimdall!Demo2026";
 /** The Owner that earlier versions of this file made. */
 const FORMER_OWNER_EMAIL = "astrid@heimdall.example";
 
@@ -57,11 +58,12 @@ const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
 
 async function seed() {
-  const visitor = browser("198.51.100.24", MAC);
-  const tried = await visitor<{ accessToken?: string }>("POST", "/auth/login", { email: VISITOR.email, password: PASSWORD }, false);
-  if (tried.accessToken) {
-    const renamed = await db.update(users).set(OWNER).where(eq(users.email, FORMER_OWNER_EMAIL)).returning({ id: users.id });
-    return console.log(`The demo company is already there${renamed.length ? `, and its Owner is now ${OWNER.name}` : ""}. Sign in as ${VISITOR.email}.`);
+  const [visitor] = await db.select({ id: users.id }).from(users).where(eq(users.email, VISITOR.email));
+  if (visitor) {
+    await db.update(users).set(OWNER).where(eq(users.email, FORMER_OWNER_EMAIL));
+    // Earlier versions of this file used another password. Only the demo has addresses at this reserved name.
+    await db.update(users).set({ passwordHash: await hashPassword(PASSWORD) }).where(like(users.email, "%@heimdall.example"));
+    return console.log(`The demo company is already there. Its Owner is ${OWNER.name}, and every account has the password ${PASSWORD}. Sign in as ${VISITOR.email}.`);
   }
 
   const owner = browser("203.0.113.7", MAC);

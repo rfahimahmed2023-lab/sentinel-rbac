@@ -44,6 +44,7 @@ export type Demo = NonNullable<ReturnType<typeof useDemo>>;
 
 /** Set by a switch, so that the keyboard continues at the switcher of the new page. */
 let switched = false;
+export const isSwitch = () => switched;
 
 /** Signs in as another of the demo accounts, with a real sign-in. */
 export function RoleSwitcher({ demo, className = "" }: { demo: Demo; className?: string }) {

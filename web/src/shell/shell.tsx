@@ -1,7 +1,7 @@
 import { ChevronsUpDown, IdCard, KeyRound, Link2, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useId, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useActiveCompany, useApi, useMe, useOwnMembership, usePermissions, useSession } from "../api/context";
 import { BrandLogo } from "../brand/brand-logo";
 import { RoleBadge } from "../brand/role-badge";
@@ -19,8 +19,8 @@ import { ThemeToggle } from "../ui/theme-toggle";
 import { UserAvatar } from "../ui/user-avatar";
 import { AlertBell } from "./alerts";
 import { CommandPalette } from "./command-palette";
-import { DemoBar, RoleSwitcher, useDemo } from "./demo";
-import { allowedNav } from "./nav";
+import { DemoBar, isSwitch, RoleSwitcher, useDemo } from "./demo";
+import { allowedNav, isRefused } from "./nav";
 import { isReveal } from "./reveal";
 import { explain, useVerify, VerifyProvider } from "./verify";
 
@@ -36,6 +36,9 @@ function Frame() {
   const [reveal] = useState(() => isReveal(state) && !revealed.has(key));
   useEffect(() => { revealed.add(key); }, []); // eslint-disable-line -- the address it opened at
   const demo = useDemo();
+  // Changing to a role that may not see the open page leads to the overview, and not to a refusal.
+  const [switchedAt] = useState(() => (isSwitch() ? key : null));
+  const misplaced = isRefused(pathname, usePermissions()) && switchedAt === key;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -83,7 +86,7 @@ function Frame() {
           {demo && <DemoBar demo={demo} />}
         </header>
         {error !== null && <div className="border-b border-line px-safe py-2"><ErrorNote error={error} /></div>}
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1560px] min-w-0 flex-1 px-safe pt-8 pb-safe focus:outline-none md:pt-10 md:pb-16"><Outlet /></main>
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1560px] min-w-0 flex-1 px-safe pt-8 pb-safe focus:outline-none md:pt-10 md:pb-16">{misplaced ? <Navigate to="/overview" replace /> : <Outlet />}</main>
       </div>
 
       {drawer && (

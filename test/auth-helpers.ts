@@ -13,7 +13,7 @@ import { createOrganizationService } from "../src/orgs/service.js";
 import { db, owner } from "./helpers.js";
 
 export const ORIGIN = "https://dashboard.example";
-export const PASSWORD = "correct horse battery staple";
+export const PASSWORD = "Correct-Horse7-Battery-Staple";
 export const jwtKey = randomBytes(32);
 
 export const anchorKey = randomBytes(32);
@@ -22,7 +22,7 @@ export const anchorStore = createFileAnchorStore({ path: anchorFile, key: anchor
 export const anchors = createAnchorService({ db, store: anchorStore, key: anchorKey });
 
 /** Stands in for Have I Been Pwned, so tests need no network. */
-export const LEAKED_PASSWORD = "leaked password, long enough";
+export const LEAKED_PASSWORD = "Leaked password 1, long enough";
 export const isLeaked = async (password: string) => (password === LEAKED_PASSWORD ? "leaked" as const : "clear" as const);
 
 const outbox: Mail[] = [];

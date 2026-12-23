@@ -484,7 +484,7 @@ describe("invitations", () => {
   it("does not let the link replace the password of an existing account", async () => {
     await invite(outsider.email);
     const token = tokenFrom(mailTo(outsider.email).at(-1));
-    const taken = await new Browser().post("/auth/invitations/register", { token, name: "X", password: "another long password" });
+    const taken = await new Browser().post("/auth/invitations/register", { token, name: "X", password: "Another long password 3" });
     expect(taken).toMatchObject({ status: 409, body: { error: { code: "account_exists" } } });
     expect((await new Browser().login(outsider.email)).status).toBe(200);
     expect((await accept(outsider.browser, token)).status).toBe(200);

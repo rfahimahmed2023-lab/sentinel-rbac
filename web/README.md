@@ -63,6 +63,9 @@ exists to be looked at, and never with a real account: anyone can read them in t
 | `/login`, `/register` and the other pages before sign-in | They also open while the API is down, with a note |
 | `/overview`, `/tenants`, `/rbac`, `/team`, `/audit`, `/profile`, `/security` | The dashboard. `/members` leads to `/team` |
 
+Signing in always leads to `/overview`. Only a sign-in that began at an invitation goes back to it. In the demo, a change to a role
+that may not see the open page also leads there.
+
 `/audit?event=42` opens one event and `/audit?actor=<user id>` shows one person's trail.
 
 Every page is light (Warm Alabaster) until someone picks the dark theme with the moon button. Any element with `data-theme="dark"` uses the dark
@@ -91,8 +94,9 @@ have them checked before real customers sign up.
 
 ## The gate
 
-The gate has two stages. `mode="portal"` stands on a pedestal beside the sign-in form, with dark glass and a lit rim, and its blades
-close only on a refusal. `mode="hero"` floats over a ring in the floor of the landing page. The overview shows it without a stage.
+The gate comes in four versions. Without a `mode` it is the one beside the sign-in form, with six clamps. `mode="hero"` floats over a
+ring in the floor of the landing page. `mode="free"` is the same gate without the ring, for the overview. `mode="portal"`, dark glass on a
+pedestal, is not in use.
 
 `src/three/fire.ts` holds the timing. The core flares at 0 s, the beam fires at 0.35 s, the blades open at 0.85 s, and
 the sequence ends at 1.35 s. A successful sign-in waits for the end before it opens the dashboard. With reduced motion
@@ -139,6 +143,8 @@ loses it, the system asks for reduced motion (then nothing moves), and the audit
 - **One refresh at a time**, across all tabs. Each refresh cookie works once, and reusing one ends the session.
 - **Hidden buttons are not the protection.** The API checks every request. The app hides what a role cannot do so that
   people are not misled, and so that it does not fill the audit log with refused requests.
+- **New passwords** need 15 characters, an uppercase and a lowercase letter, a number and a special character. `src/ui/field.tsx` ticks
+  the rules off, and the API checks them again.
 - **Text from people** is always shown as text. Invisible and direction-changing characters are spelled out.
 - **Content Security Policy** is part of each build: no inline scripts or styles, no `eval`, and no connection except to the API.
   `data:` is allowed for images only, because profile photos are embedded.

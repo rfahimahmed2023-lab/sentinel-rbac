@@ -2,11 +2,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Laptop, Smartphone } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ApiError } from "../api/client";
-import { useApi, useHealth, useMe, useSessions } from "../api/context";
+import { useApi, useMe, useSessions } from "../api/context";
 import type { Session } from "../api/types";
 import { describeDevice, formatAgo, formatClock, formatTime, visible } from "../lib/format";
 import { useCountdown, usePageTitle } from "../lib/hooks";
-import { Accent, Badge, Dot, PageHeader } from "../ui/bits";
+import { Accent, Badge, PageHeader } from "../ui/bits";
 import { Button } from "../ui/button";
 import { AlertDialog } from "../ui/dialog";
 import { Field, NewPasswordField } from "../ui/field";
@@ -17,19 +17,9 @@ export function SecurityPage() {
   usePageTitle("Security & sessions");
   return (
     <div className="space-y-8 md:space-y-10">
-      <PageHeader title={<>Active <Accent>Sessions.</Accent></>} actions={<Health />}>Your devices and your password. Both apply to every company you belong to.</PageHeader>
+      <PageHeader title={<>Active <Accent>Sessions.</Accent></>}>Your devices and your password. Both apply to every company you belong to.</PageHeader>
       <div className="grid items-start gap-10 xl:grid-cols-[1fr_440px]"><Devices /><ChangePassword /></div>
     </div>
-  );
-}
-
-function Health() {
-  const { data } = useHealth();
-  return (
-    <span role="status" className="control inline-flex items-center gap-2 rounded-full border border-line px-4 text-cell">
-      <Dot tone={!data ? "neutral" : data.ok ? "verified" : "threat"} />{!data ? "Checking the API" : data.ok ? "API operational" : "API not available"}
-      {data?.ok && <span className="data text-muted">{data.ms} ms</span>}
-    </span>
   );
 }
 

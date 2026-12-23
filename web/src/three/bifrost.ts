@@ -11,7 +11,7 @@ const VERTEX = /* glsl */ `
 const SHARED = /* glsl */ `
   precision highp float;
   uniform float uTime, uFlow, uEnergy, uScan, uAlarm, uSurge, uShock, uIgnite, uWarm, uFlash, uHead, uTail, uRest, uGlass;
-  uniform vec2 uSize;
+  uniform vec2 uSize, uSheath;
   uniform vec3 uCyan, uViolet, uMagenta, uGold, uCrimson, uChampagne;
 
   float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -146,7 +146,7 @@ const BEAM = /* glsl */ `${SHARED}
     vec3 hue = mix(uCyan, uViolet, smoothstep(0.02, 0.32, along));
     hue = mix(hue, uGold, smoothstep(0.3, 0.72, along));
     hue = mix(mix(hue, uGold, uWarm * 0.6), uCrimson, uAlarm);
-    float sheath = exp(-abs(y) * 26.0) * 0.5 + exp(-abs(y) * 8.0) * 0.06;
+    float sheath = exp(-abs(y) * 26.0) * 0.5 + exp(-abs(y) * uSheath.x) * uSheath.y;
     vec3 color = (line * mix(hue, vec3(1.0), 0.72) * 1.5 + hue * sheath) * power;
     color *= smoothstep(0.0, 0.05, along) * (1.0 - smoothstep(0.86, 1.0, along));
     gl_FragColor = vec4(color, 1.0);${LIGHT_ONLY}
@@ -214,7 +214,7 @@ export const BEAM_WIDTH = 1.3;
 export function bifrost(portal = false) {
   const uniforms = {
     uTime: { value: 0 }, uFlow: { value: 0 }, uEnergy: { value: 0.8 }, uScan: { value: 0 }, uAlarm: { value: 0 }, uSurge: { value: 0 }, uShock: { value: 0 },
-    uIgnite: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uHead: { value: 0 }, uTail: { value: 0 }, uRest: { value: 0 }, uGlass: { value: 0 }, uSize: { value: new Vector2(1, 1) },
+    uIgnite: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uHead: { value: 0 }, uTail: { value: 0 }, uRest: { value: 0 }, uGlass: { value: 0 }, uSize: { value: new Vector2(1, 1) }, uSheath: { value: new Vector2(8, 0.06) },
     uCyan: { value: new Color(PRISM[0]) }, uViolet: { value: new Color(PRISM[1]) }, uMagenta: { value: new Color(PRISM[2]) }, uGold: { value: new Color(PRISM[3]) }, uCrimson: { value: new Color("#EF4444") }, uChampagne: { value: new Color("#E5B45C") },
   };
   const light = (vertexShader: string, fragmentShader: string, more = {}) => new ShaderMaterial({

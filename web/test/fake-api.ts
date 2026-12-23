@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import type { AuditEvent, Member, Permission, SystemRole } from "../src/api/types";
 import { PERMISSIONS } from "../src/api/types";
 
-export const PASSWORD = "correct horse battery";
+export const PASSWORD = "Correct-Horse7-Battery";
 export const COMPANY = { id: "11111111-1111-4111-8111-111111111111", name: "Northwind", slug: "northwind-1" };
 export const OTHER = { id: "22222222-2222-4222-8222-222222222222", name: "Contoso", slug: "contoso-1" };
 

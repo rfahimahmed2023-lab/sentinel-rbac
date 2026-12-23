@@ -3,14 +3,14 @@ import { motion } from "motion/react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useOutletContext } from "react-router";
 import { ApiError } from "../api/client";
-import { useApi, useHealth, useSession } from "../api/context";
+import { useApi, useSession } from "../api/context";
 import { BrandLogo } from "../brand/brand-logo";
 import { LottieIndicator } from "../brand/lottie-indicator";
 import { useCountdown } from "../lib/hooks";
 import { useFlat } from "../lib/motion";
 import { Aperture, type ApertureState, NOTCHES } from "../three/aperture";
 import { GATE_MS } from "../three/fire";
-import { Accent, Dot, SLIDE } from "../ui/bits";
+import { Accent, SLIDE } from "../ui/bits";
 import { Button } from "../ui/button";
 import { ThemeToggle } from "../ui/theme-toggle";
 
@@ -34,7 +34,7 @@ export function AuthLayout() {
   return (
     <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
       <aside data-theme="dark" className="vault flex h-[clamp(200px,30dvh,300px)] flex-col overflow-hidden lg:sticky! lg:top-0 lg:h-dvh">
-        <Aperture {...gate} warm={pathname === "/register"} mode="portal" room={0.27} yaw={0.34} className="absolute! inset-0 max-md:-right-[26%]!" />
+        <Aperture {...gate} warm={pathname === "/register"} room={0.3} className="absolute! inset-0 max-lg:top-4! lg:bottom-14!" />
         <Link to="/" aria-label="Heimdall, back to the start page" className="absolute top-[max(8px,env(safe-area-inset-top))] left-4 z-10 flex min-h-11 items-center text-ink md:left-8 lg:top-7 lg:left-10"><BrandLogo size={30} withName /></Link>
         <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-4 px-4 lg:bottom-9">
           <p role="status" className="min-h-9">
@@ -48,7 +48,6 @@ export function AuthLayout() {
       <main className="flex min-w-0 flex-col px-safe pb-safe">
         <div className="flex items-center justify-end gap-1 py-3 lg:py-5">
           <Link to="/#architecture" className={QUIET}>Documentation</Link>
-          <ApiStatus />
           <ThemeToggle className="rounded-full!" />
         </div>
         <div className="flex flex-1 flex-col items-center justify-start gap-5 py-4 lg:justify-center">
@@ -61,7 +60,7 @@ export function AuthLayout() {
         </div>
       </main>
       {/* The gate opens after 0.85 s, and its light carries the person into the dashboard. */}
-      {state === "open" && !still && <div className="portal max-lg:[--from-y:16%] max-md:[--from-x:63%] lg:[--from-x:25%]" style={{ animationDelay: `${GATE_MS - 400}ms` }} data-live aria-hidden />}
+      {state === "open" && !still && <div className="portal max-lg:[--from-y:16%] lg:[--from-x:25%]" style={{ animationDelay: `${GATE_MS - 400}ms` }} data-live aria-hidden />}
     </div>
   );
 }
@@ -85,13 +84,6 @@ function Tabs() {
 }
 
 const QUIET = "inline-flex min-h-11 items-center rounded-full px-3.5 text-cell font-medium text-muted transition-colors duration-150 hover:text-ink";
-
-/** Whether the API answers right now. A click asks again. */
-function ApiStatus() {
-  const { data, refetch } = useHealth();
-  const text = !data ? "Status" : data.ok ? "Status: online" : "Status: offline";
-  return <button type="button" className={`${QUIET} gap-2`} onClick={() => void refetch()} title="Check again"><Dot tone={!data ? "neutral" : data.ok ? "verified" : "threat"} />{text}</button>;
-}
 
 /** Above the form and not instead of it. */
 function Offline() {

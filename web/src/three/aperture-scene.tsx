@@ -1,7 +1,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Color, ExtrudeGeometry, type Group, type InstancedMesh, MathUtils, type Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Shape, TorusGeometry } from "three";
-import { APERTURE_COLOR, type ApertureProps, type ApertureState, bladeAngle, BLADES, CLAMPS, closedness, FlatAperture, NOTCHES, PIVOT, REACH } from "./aperture";
+import { APERTURE_COLOR, type ApertureProps, type ApertureState, bladeAngle, BLADES, CLAMPS, closedness, FEWER_CLAMPS, FlatAperture, NOTCHES, PIVOT, REACH } from "./aperture";
 import { BEAM_LENGTH, BEAM_WIDTH, bifrost } from "./bifrost";
 import { champagneGold, machined, satinTitanium, smooth, turnedRing } from "./metal";
 import { BEAM_AT, OPEN_AT } from "./fire";
@@ -133,7 +133,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
     flat: new PlaneGeometry(14, 14).rotateX(-Math.PI / 2), base: smooth("#7b879f", 0.42), dark: smooth("#454c5f", 0.36), glow: new MeshBasicMaterial({ color: "#d8a04c", toneMapped: false }),
     knurl: new MeshStandardMaterial({ color: "#6f7683", metalness: 0.92, roughness: 0.4 }),
     titanium: satinTitanium([10, 1]), steel: machined("#5b6270", { repeat: [8, 1], roughness: 0.32 }),
-    champagne: champagneGold([12, 1]), bracket: smooth("#e3c08a", 0.33, "#1d1508"), champagneFixed: champagneGold([4, 1]), iris: machined("#6d7585", { repeat: [0.7, 1.6], depth: 0.35, roughness: 0.3 }),
+    champagne: champagneGold([12, 1]), bracket: smooth("#e3c08a", 0.33, "#1d1508"), scratched: champagneGold([1, 1]), champagneFixed: champagneGold([4, 1]), iris: machined("#6d7585", { repeat: [0.7, 1.6], depth: 0.35, roughness: 0.3 }),
   }), []);
   const energy = useMemo(() => bifrost(mode === "portal"), [mode]);
   const turn = useMemo(() => hideOutside(made.iris), [made]);
@@ -248,6 +248,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
     all.current.rotation.y = damp(all.current.rotation.y, facing + cursor.current.x * (standing ? 0.07 : 0.12), fire ? 7 : 3, dt);
     all.current.rotation.x = damp(all.current.rotation.x, standing ? 0.07 - cursor.current.y * 0.015 : -cursor.current.y * 0.09 - 0.05, 3, dt);
     u.uGlass.value = Number(standing);
+    if (!mode) u.uSheath.value.set(7, 0.13);
     energy.plate.uniforms.uYaw!.value = all.current.rotation.y;
     if (m.shock > 0) m.shock = m.shock > 1 ? 0 : m.shock + dt / WAVE_SECONDS;
 
@@ -292,6 +293,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
     gold.emissiveIntensity = 0.1 + full * 0.25 + m.alarm * 0.35 + u.uIgnite.value * 0.6 + (state === "armed" ? 0.15 + breath : 0);
   });
 
+  const clamps = mode ? CLAMPS : FEWER_CLAMPS;
   const [top, bottom] = REACH[mode ?? "free"];
   const fit = Math.min(viewport.width / 4.7, viewport.height / (top - bottom)) / (1 + room);
   const lift = -(top + bottom) / 2 * fit;
@@ -323,7 +325,7 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
       </group>
       <group ref={middle}>
         <mesh geometry={made.dial} material={made.steel} />
-        <instancedMesh ref={cogs} visible={mode !== "portal"} args={[undefined, undefined, COGS]} material={made.champagneFixed}><boxGeometry args={[0.085, 0.066, 0.1]} /></instancedMesh>
+        <instancedMesh ref={cogs} visible={mode === "hero" || mode === "free"} args={[undefined, undefined, COGS]} material={made.champagneFixed}><boxGeometry args={[0.085, 0.066, 0.1]} /></instancedMesh>
         <instancedMesh ref={runes} args={[undefined, undefined, STROKES.length]}><boxGeometry args={[1, 0.013, 0.006]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
       </group>
       <group ref={blades}>
@@ -336,9 +338,9 @@ export function Gate({ state, charge = 0, warm = false, shot = null, room = 0.1,
       </group>
       <mesh position-z={mode === "portal" ? -0.08 : -0.4} material={energy.core}><circleGeometry args={[1.8, 72]} /></mesh>
       <mesh position-z={0.2} material={energy.flare} renderOrder={5}><circleGeometry args={[3.7, 72]} /></mesh>
-      {Array.from({ length: CLAMPS }, (_, i) => (
-        <group key={i} rotation-z={((i + 0.5) / CLAMPS) * Math.PI * 2}>
-          <mesh geometry={made.clamp} material={made.bracket} position={[2.21, 0, 0]} />
+      {Array.from({ length: clamps }, (_, i) => (
+        <group key={i} rotation-z={((i + 0.5) / clamps) * Math.PI * 2}>
+          <mesh geometry={made.clamp} material={mode ? made.bracket : made.scratched} position={[2.21, 0, 0]} />
           <mesh geometry={made.bolt} material={made.titanium} position={[2.21, 0, 0.185]} />
         </group>
       ))}

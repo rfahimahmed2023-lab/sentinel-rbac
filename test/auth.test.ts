@@ -34,14 +34,20 @@ describe("sign-up", () => {
 
   it("does not confirm an address for someone who lacks the password", async () => {
     const victim = randomEmail();
-    await new Browser().post("/auth/register", { email: victim, name: "X", password: "attacker's own password", organizationName: "X" });
+    await new Browser().post("/auth/register", { email: victim, name: "X", password: "Attacker's own password 1", organizationName: "X" });
     const token = tokenFrom(mailTo(victim)[0]);
     expect((await new Browser().post("/auth/verify-email", { token, password: PASSWORD })).status).toBe(401);
-    expect((await new Browser().login(victim, "attacker's own password")).status).toBe(403);
+    expect((await new Browser().login(victim, "Attacker's own password 1")).status).toBe(403);
   });
 
   it.each([
-    ["a short password", { password: "fourteen chars" }],
+    ["a short password", { password: "Fourteen chars" }],
+    ["a password that is too long", { password: `Aa1!${"x".repeat(125)}` }],
+    ["a password without an uppercase letter", { password: "correct-horse7-battery" }],
+    ["a password without a lowercase letter", { password: "CORRECT-HORSE7-BATTERY" }],
+    ["a password without a number", { password: "Correct-Horse-Battery" }],
+    ["a password without a special character", { password: "CorrectHorse7Battery" }],
+    ["accented letters as the special character", { password: "CorrectHorse7Batt\u00e9ry" }],
     ["a bad email", { email: "nope" }],
     ["control characters", { name: "a\u0000b" }],
     ["a missing company", { organizationName: "  " }],
@@ -109,7 +115,7 @@ describe("password reset", () => {
     const { browser, email } = await signUp();
     await new Browser().post("/auth/password/forgot", { email });
     const token = tokenFrom(mailTo(email).at(-1));
-    const password = "a brand new long password";
+    const password = "A brand new long password 2";
     expect((await new Browser().post("/auth/password/reset", { token, password })).status).toBe(204);
     expect((await browser.get("/auth/me")).status).toBe(401);
     expect((await new Browser().login(email)).status).toBe(401);

@@ -41,7 +41,7 @@ export function OverviewPage() {
     <div className="space-y-8 md:space-y-10">
       <section aria-label="Chain integrity" className="panel grid overflow-hidden lg:grid-cols-[6fr_7fr]">
         <div data-theme="dark" className="vault h-[340px] sm:h-[420px] lg:h-auto lg:min-h-[480px]">
-          <Aperture state={state} pulse={pulse} beam={state !== "locked"} yaw={0.55} room={0.22} className="absolute! inset-0 bottom-14!" />
+          <Aperture state={state} pulse={pulse} beam={state !== "locked"} mode="free" yaw={0.55} room={0.22} className="absolute! inset-0 bottom-14!" />
           <div className="absolute top-[calc(50%-28px)] left-1/2 z-10 size-[clamp(120px,16vw,240px)] -translate-1/2 cursor-pointer rounded-full" data-testid="gate-target" onClick={fire} aria-hidden />
           <div className="absolute bottom-5 left-1/2 z-20 -translate-x-1/2"><PulseButton onFire={fire} /></div>
         </div>

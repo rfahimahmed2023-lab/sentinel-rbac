@@ -1,4 +1,4 @@
-import { Eye, EyeOff, LockKeyhole, type LucideIcon } from "lucide-react";
+import { Check, Circle, Eye, EyeOff, LockKeyhole, type LucideIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { ErrorNote } from "./states";
 
@@ -30,32 +30,45 @@ export function Field({ label, hint, error, type, icon: Icon, ...rest }: FieldPr
         )}
       </div>
       <div id={`${id}-more`}>
-        {error ? <ErrorNote>{error}</ErrorNote> : hint && <div className="text-caption text-muted">{hint}</div>}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        {hint && <div className="text-caption text-muted">{hint}</div>}
       </div>
     </div>
   );
 }
 
-export const MIN_PASSWORD = 15;
+/** What the API asks of a new password (src/http/input.ts there), in the same order. */
+export const PASSWORD_RULES: readonly { label: string; test: (password: string) => boolean }[] = [
+  { label: "At least 15 characters", test: (password) => [...password].length >= 15 },
+  { label: "1 uppercase letter (A–Z)", test: (password) => /[A-Z]/.test(password) },
+  { label: "1 lowercase letter (a–z)", test: (password) => /[a-z]/.test(password) },
+  { label: "1 number (0–9)", test: (password) => /[0-9]/.test(password) },
+  { label: "1 special character (!@#$)", test: (password) => /[^\p{L}\p{M}\p{N}]/u.test(password) },
+];
 
-/** A new password. Length is the only rule, and pasting from a password manager is welcome. */
+/** A new password, with its rules ticked off as they are met. The form cannot be sent before all of them are. */
 export function NewPasswordField({ value, onChange, label = "Password", error, pill = false }: {
   value: string; onChange: (value: string) => void; label?: string; error?: ReactNode; pill?: boolean;
 }) {
-  const length = [...value].length;
-  const enough = length >= MIN_PASSWORD;
+  const missing = PASSWORD_RULES.filter(({ test }) => !test(value));
+  // The browser blocks the form and shows this. For an empty field it has its own words.
+  const problem = value && missing.length > 0 ? `Still missing: ${missing.map(({ label }) => label.replace(/^At/, "at")).join(", ")}.` : "";
   return (
     <Field
-      label={label} type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} maxLength={128}
+      label={label} type="password" autoComplete="new-password" required maxLength={128} ref={(input) => input?.setCustomValidity(problem)}
       value={value} onChange={(event) => onChange(event.target.value)} error={error} icon={pill ? LockKeyhole : undefined}
       hint={
-        <span className="flex items-center gap-2">
-          <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-active" aria-hidden>
-            <span className={`block h-full origin-left transition-transform duration-150 ${enough ? "bg-verified" : "bg-gold"}`}
-              style={{ transform: `scaleX(${Math.min(1, length / MIN_PASSWORD)})` }} />
-          </span>
-          <span>{enough ? "Long enough. Known leaked passwords are refused." : <>At least 15 characters, <span className="tabular-nums">{MIN_PASSWORD - length}</span> to go.</>}</span>
-        </span>
+        <ul aria-label="Password rules" className="grid gap-x-4 gap-y-1 pt-1 sm:grid-cols-2">
+          {PASSWORD_RULES.map((rule) => {
+            const met = !missing.includes(rule);
+            return (
+              <li key={rule.label} className={`flex items-center gap-2 transition-colors duration-150 sm:last:col-span-2 ${met ? "text-verified" : ""}`}>
+                {met ? <Check className="size-4 shrink-0" strokeWidth={2.75} aria-hidden /> : <Circle className="size-4 shrink-0 scale-75 text-faint" aria-hidden />}
+                <span>{rule.label}<span className="sr-only">{met ? ", met" : ", not met yet"}</span></span>
+              </li>
+            );
+          })}
+        </ul>
       }
     />
   );

@@ -99,7 +99,7 @@ describe("password guessing", () => {
   it("lets the real user back in with a password reset during a lock", async () => {
     await fail(a.email, 5);
     await new Browser().post("/auth/password/forgot", { email: a.email });
-    const password = "a brand new long password";
+    const password = "A brand new long password 2";
     await new Browser().post("/auth/password/reset", { token: tokenFrom(mailTo(a.email).at(-1)), password });
     expect((await new Browser().login(a.email, password)).status).toBe(200);
   });

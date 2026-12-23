@@ -43,6 +43,7 @@ export function App({ api, queryClient }: { api: ApiClient; queryClient: QueryCl
   );
 }
 
+const INVITATION = /^\/(accept-invite|invitation)\/?$/;
 const ENTRANCE = /^\/(login|register)\/?$/;
 const BEFORE_SIGN_IN = /^\/(login|register|forgot-password|reset-password|verify-email|invitation|accept-invite)\/?$/;
 
@@ -91,8 +92,8 @@ const Centered = ({ children }: { children: ReactNode }) => <div className="flex
 
 function SignedInOnly() {
   const { status, organizationId, account } = useSession();
-  const { pathname, search } = useLocation();
-  if (status !== "signed-in") return <Navigate to="/login" replace state={pathname === "/overview" ? null : { from: pathname + search }} />;
+  const { pathname } = useLocation();
+  if (status !== "signed-in") return <Navigate to="/login" replace />;
   // Someone removed from their company can still pick or create another.
   if (!organizationId && !["/tenants", "/profile", "/security"].includes(pathname)) return <Navigate to="/tenants" replace />;
   // A new key per company and person clears every form, filter and open dialog on a switch.
@@ -108,7 +109,8 @@ function SignedOutOnly() {
   // The first answer about the session. Someone who was signed in all along has no gate to wait for.
   const first = useRef(status);
   if (first.current === "loading") first.current = status;
-  const from = state?.from ?? "/overview";
+  // Everyone starts on the overview. Only an invitation goes on where it was left.
+  const from = state?.from && INVITATION.test(state.from) ? state.from : "/overview";
   useEffect(() => {
     if (status !== "signed-in") return;
     const already = first.current === "signed-in";

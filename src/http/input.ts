@@ -4,10 +4,14 @@ import { AppError } from "../auth/errors.js";
 
 export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 /**
- * NIST SP 800-63B-4: at least 15 characters when there is no second factor, and no rules about
- * character types. The upper limit bounds the work one request can cause.
+ * For new passwords only. Signing in takes any, so an older password keeps working until it is changed.
+ * The upper limit bounds the work one request can cause. web/src/ui/field.tsx shows the same rules.
  */
-export const newPassword = z.string().min(15, "Use at least 15 characters").max(128);
+export const newPassword = z.string().min(15, "Use at least 15 characters").max(128)
+  .regex(/[A-Z]/, "Add an uppercase letter (A-Z)")
+  .regex(/[a-z]/, "Add a lowercase letter (a-z)")
+  .regex(/[0-9]/, "Add a number (0-9)")
+  .regex(/[^\p{L}\p{M}\p{N}]/u, "Add a special character, such as ! or #");
 export const anyPassword = z.string().min(1).max(128);
 export const token = z.string().min(1).max(128);
 export const shortText = z.string().trim().min(1).max(100).regex(/^\P{Cc}*$/u, "Control characters are not allowed");

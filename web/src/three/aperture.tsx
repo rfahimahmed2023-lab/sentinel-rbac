@@ -9,7 +9,7 @@ import { RUNES } from "./runes";
  * armed: a confirmation email is on its way. denied: refused once. locked: locked out, or tampering found.
  */
 export type ApertureState = "idle" | "checking" | "verified" | "open" | "armed" | "denied" | "locked";
-export type ApertureMode = "hero" | "portal";
+export type ApertureMode = "hero" | "portal" | "free";
 export interface ApertureProps {
   state: ApertureState;
   /** Characters typed into a password field, up to NOTCHES. The ring moves on by one for each. */
@@ -24,7 +24,8 @@ export interface ApertureProps {
   yaw?: number;
   /**
    * hero: the shutter floats over a round metal plate, as on the start page. portal: the blades are out of the way and dark
-   * glass fills the opening, on a titanium pedestal, as beside the sign-in form. Without a mode the gate hangs free.
+   * glass fills the opening, on a titanium pedestal. free: the shutter of the start page without its plate, as on the overview.
+   * Without a mode it is the lighter gate beside the sign-in form, with six clamps and no inner teeth.
    */
   mode?: ApertureMode | undefined;
   /** Sends out its beam all the time, and not only when it fires. */
@@ -47,8 +48,10 @@ export const closedness = (state: ApertureState, charge = 0, stage: Stage | null
   // Nothing stands before the glass of a portal, except when it slams shut.
   mode === "portal" ? (!stage && (state === "denied" || state === "locked") ? 1 : CLOSED.open) : stage ? (stage === "open" ? CLOSED.open : HELD) : CLOSED[state] - (state === "idle" && charge >= NOTCHES ? 0.14 : 0);
 /** How far the drawing reaches up and down, with what the gate stands on or over. The gate itself is 2.35 in radius. */
-export const REACH: Record<ApertureMode | "free", readonly [top: number, bottom: number]> = { free: [2.35, -2.35], hero: [2.5, -3.5], portal: [2.42, -3.75] };
+export const REACH: Record<ApertureMode, readonly [top: number, bottom: number]> = { free: [2.35, -2.35], hero: [2.5, -3.5], portal: [2.42, -3.75] };
 export const CLAMPS = 8;
+/** The gate without a mode. */
+export const FEWER_CLAMPS = 6;
 /** A blade's turn around its pivot, in radians. */
 export const bladeAngle = (closed: number) => 0.02 + closed * 0.58;
 
@@ -137,7 +140,7 @@ export function FlatAperture({ state, charge = 0, warm = false, shot = null, roo
       </g>
       <circle r="2.17" stroke={`url(#${id}ring)`} strokeWidth="0.26" />
       <g className="gate-outer"><circle r="2.31" stroke="#565D6B" strokeWidth="0.06" strokeDasharray="0.05 0.0709" /></g>
-      {ring(CLAMPS).map((i) => <path key={i} d="M2.06 -0.17 H2.36 L2.41 -0.12 V0.12 L2.36 0.17 H2.06 L2.01 0.12 V-0.12Z" fill={`url(#${id}gold)`} stroke="#5E4416" strokeWidth="0.015" transform={`rotate(${(i + 0.5) * (360 / CLAMPS)})`} />)}
+      {mode && ring(CLAMPS).map((i) => <path key={i} d="M2.06 -0.17 H2.36 L2.41 -0.12 V0.12 L2.36 0.17 H2.06 L2.01 0.12 V-0.12Z" fill={`url(#${id}gold)`} stroke="#5E4416" strokeWidth="0.015" transform={`rotate(${(i + 0.5) * (360 / CLAMPS)})`} />)}
       <circle className="gate-rim" r="2.03" stroke={color} strokeWidth="0.03" />
       {/* One lit mark for each character, up to the 15 a password needs. */}
       <g style={{ transform: `rotate(${lit * 6}deg)` }} className="gate-notches" strokeWidth="0.03" strokeLinecap="round">

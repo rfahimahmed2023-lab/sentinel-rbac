@@ -213,13 +213,14 @@ holds a copy, so the whole session is revoked and every company the user belongs
 browser must therefore send one refresh at a time across tabs. A session ends after 1 idle hour or 24 hours in total.
 
 **Passwords use Argon2id** with 64 MiB, 3 passes and 4 lanes, RFC 9106's second recommended setting. New passwords
-need 15 characters, as NIST SP 800-63B-4 asks when there is no second factor.
+need at least 15 characters, with an uppercase letter, a lowercase letter, a number and a special character. Anything that
+is not a letter or a number counts as special, spaces too. Signing in has no such rules, so older passwords keep working.
 
 **Leaked passwords are refused** at sign-up, by reset links, invitations and password changes. Only the first 5 of the 40
 characters of the password's SHA-1 hash go to Have I Been Pwned, which hundreds of other leaked passwords share.
 
 *If the service cannot be reached within 2 seconds, the password is accepted.* Otherwise an outage elsewhere would stop
-people signing up or recovering an account, and the 15-character minimum still applies. The audit event records
+people signing up or recovering an account, and the five rules above still apply. The audit event records
 `leak_check: unknown`, except for people joining by invitation, whose event does not include it.
 
 **Guessing is slowed per account and per address.** The fifth failure in a row locks an email for 1 minute, doubling

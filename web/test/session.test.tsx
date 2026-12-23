@@ -78,13 +78,13 @@ describe("tokens", () => {
 });
 
 describe("signing in", () => {
-  it("returns to the page that was asked for", async () => {
+  it("works with the Enter key, and leads to the overview", async () => {
     fakeApi({ signedIn: false });
     const { user } = await open("/team");
     await user.type(await screen.findByLabelText("Email"), "me@example.com");
     await user.type(screen.getByLabelText("Password"), PASSWORD);
     await user.keyboard("{Enter}");
-    expect(await screen.findByRole("heading", { name: "Team & Members." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Welcome Back." })).toBeTruthy();
   });
 
   it("counts down a lockout, for that address only, and blocks the button meanwhile", async () => {
@@ -102,7 +102,7 @@ describe("signing in", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" }).disabled).toBe(false);
   });
 
-  it("explains the 15-character rule and a leaked password at the field, and keeps the form", async () => {
+  it("explains a leaked password at the field, and keeps the form", async () => {
     const server = fakeApi({ signedIn: false });
     server.on("POST /v1/auth/register", () => refusal(400, "password_leaked", "Leaked."));
     const { user } = await open("/register");
@@ -110,12 +110,9 @@ describe("signing in", () => {
     await user.type(screen.getByLabelText("Company name"), "Mine");
     await user.type(screen.getByLabelText("Work email"), "me@example.com");
     const password = screen.getByLabelText<HTMLInputElement>("Password");
-    await user.type(password, "short");
-    expect(screen.getByText(/At least 15 characters/).textContent).toContain("10 to go");
-    await user.clear(password);
     await user.click(password);
-    await user.paste("password1234567890"); // Pasting must work, for password managers.
-    expect(password.value).toBe("password1234567890");
+    await user.paste("Password1234567890!"); // Pasting must work, for password managers.
+    expect(password.value).toBe("Password1234567890!");
     await user.click(screen.getByRole("button", { name: "Create company" }));
     expect(await screen.findByText(/appears in known data leaks/)).toBeTruthy();
     expect(password.getAttribute("aria-invalid")).toBe("true");
