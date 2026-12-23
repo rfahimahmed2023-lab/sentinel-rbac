@@ -62,7 +62,7 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true } = {}) 
       return token();
     }
     if (key === "POST /v1/auth/logout") { cookie = false; return { status: 204 }; }
-    if (/register|forgot|reset/.test(path)) return { status: 202, body: {} };
+    if (/register|forgot|reset/.test(key)) return { status: 202, body: {} };
     if (!live.has(call.headers.get("Authorization")?.replace("Bearer ", "") ?? "")) return refusal(401, "not_signed_in");
     switch (key) {
       case "GET /v1/auth/me": return { body: { user: { id: "me", email: "me@example.com", name: "Me Myself" }, organizations: [COMPANY, OTHER], activeOrganizationId: organizationId } };

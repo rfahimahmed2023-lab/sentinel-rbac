@@ -2,9 +2,9 @@ import { artImage } from "./art";
 
 const BLADES = 6;
 
-/** The Heimdall mark: a watching aperture. Replace it with src/brand/art/logo.svg. */
+/** The Heimdall mark: a watching aperture. Replace it with src/brand/art/heimdall-crest.svg. */
 export function BrandLogo({ size = 24, withName = false }: { size?: number; withName?: boolean }) {
-  const custom = artImage("logo");
+  const custom = artImage("heimdall-crest");
   return (
     <span className="inline-flex items-center gap-2.5">
       {custom ? <img src={custom} width={size} height={size} alt={withName ? "" : "Heimdall"} /> : (

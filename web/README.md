@@ -28,20 +28,38 @@ public, so no secret may go there.
 | `src/auth/` | Sign-in, registration, invitation and reset pages, and the password prompt |
 | `src/shell/` | Navigation, company switcher, command palette, chain check |
 | `src/pages/` | One file per screen |
-| `src/three/` | Aperture and hash chain. Each has a flat version, shown first and wherever 3D is off |
+| `src/three/` | The gate (`aperture`), the ledger (`chain`), and the energy shader and metal they use. Each has an SVG version, shown first and wherever 3D is off |
 | `src/lib/permissions.ts` | What each permission means, and a copy of the API's rank rule |
 | `src/brand/` | Logo, role badges and status animations, with the slots for your own artwork |
 | `src/styles.css` | Colors, type scale and radii |
 
 ## Your own artwork
 
-Put files with these names in `src/brand/art/`. They replace the built-in drawings, with no code change.
+Put files with these exact names in `src/brand/art/`. They replace the built-in versions, with no code change. Any that
+are missing keep the built-in version.
 
-| File | Replaces |
+| File | Used for |
 | --- | --- |
-| `logo.svg` | The logo |
+| `heimdall-crest.svg` | The logo |
 | `role-owner.svg`, `role-admin.svg`, `role-auditor.svg`, `role-member.svg` | The role badges |
-| `verified.json`, `locked.json`, `checking.json` | The status animations. Export from After Effects with Bodymovin, as shapes, without expressions or images |
+| `bifrost-unlock.json` | Signing in |
+| `chain-verified.json` | A check that found nothing wrong |
+| `tamper-alert.json` | Tampering, and a locked sign-in |
+| `metal_brushed_normal.png`, `metal_brushed_roughness.png` | The metal of the 3D gate |
+
+- **SVG** files are shown as images, so they cannot run code. Set their colors in the file.
+- **JSON** files come from After Effects with Bodymovin. Use shapes, without expressions or images: the light player
+  ignores the first, and the Content Security Policy blocks the second when they are embedded.
+- **PNG** files should tile, be square with a side of 512 or 1024 pixels, and have scratches that run sideways. The normal map
+  uses the OpenGL direction (green points up).
+
+## 3D, 2D and reduced motion
+
+| Mode | When | What moves |
+| --- | --- | --- |
+| 3D | By default | Everything |
+| 2D | The switch in the top bar, or no WebGL | Only the drawn gate and ledger |
+| Reduced | The system asks for reduced motion | Nothing, unless the person switches to 3D |
 
 ## Security
 
@@ -68,5 +86,7 @@ Put files with these names in `src/brand/art/`. They replace the built-in drawin
 ## Limits that come from the API
 
 - The audit log filters by one exact action and gives no totals. The summary cards count the events that are loaded, and say so.
-- A chain check is logged and limited to 20 in 10 minutes, so it runs only when someone asks. The badge shows the latest result in the log.
-- Custom roles do not exist yet. The matrix marks `roles.manage` as not built.
+- A chain check is logged, and a person may run 20 in 10 minutes. Opening the overview runs one, but not again within 5
+  minutes of the last. If the limit stops it, the overview shows the latest result in the log.
+- A check cannot cover the event that records it, so the newest block of the ledger stays gold after a check.
+- Custom roles do not exist yet. The matrix marks `roles.manage` as locked by policy.

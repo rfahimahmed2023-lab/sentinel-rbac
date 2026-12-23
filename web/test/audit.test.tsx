@@ -9,7 +9,7 @@ const anchor = { status: "matched", sequence: 3, anchoredAt: "2026-12-20T10:00:0
 const broken = (more: object) => ({ valid: false, brokenAtSequence: 2, reason: "content_changed", expectedHash: "a".repeat(64), actualHash: "b".repeat(64), anchor, ...more }) as Verification;
 
 describe("verifying the chain", () => {
-  it("never runs by itself, and shows the result with the time it took", async () => {
+  it("does not run by itself on the audit page, and shows the result with the time it took", async () => {
     const server = fakeApi();
     const { user } = await open("/audit");
     await screen.findByText("Member removed");
@@ -60,7 +60,8 @@ describe("verifying the chain", () => {
   it("runs from the command palette", async () => {
     const server = fakeApi();
     const { user } = await open("/");
-    await screen.findByRole("button", { name: "Verify Live Chain" });
+    await screen.findByRole("heading", { name: "Chain verified" });
+    server.calls.length = 0;
     await user.keyboard("{Control>}k{/Control}");
     await user.type(screen.getByRole("combobox", { name: "Search commands" }), "verify{Enter}");
     await waitFor(() => expect(server.sent("POST", "/verify")).toHaveLength(1));

@@ -43,7 +43,7 @@ function CompanyCard({ company, active, onRename }: { company: Company; active: 
     setBusy(false);
   }
   return (
-    <li className={`flex min-w-0 flex-col gap-4 rounded-card border bg-panel p-4 ${active ? "border-gold" : "border-line"}`}>
+    <li className={`${active ? "" : "spot"} flex min-w-0 flex-col gap-4 rounded-card border bg-panel p-4 ${active ? "border-gold" : "border-line"}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><h2 className="truncate text-section">{company.name}</h2><div className="flex items-center gap-1"><span className="data truncate text-muted">{company.slug}</span><CopyText text={company.id} label="company id" /></div></div>
         {active && <Badge tone="gold">Active</Badge>}

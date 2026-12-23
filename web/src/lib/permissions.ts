@@ -1,7 +1,7 @@
 import type { Member, Permission, Role, SystemRole } from "../api/types";
 
 /** What each permission allows, for people. `stepUp` marks the parts that also need a fresh password. */
-export const PERMISSION_INFO: Record<Permission, { group: string; label: string; stepUp?: string; unused?: true }> = {
+export const PERMISSION_INFO: Record<Permission, { group: string; label: string; stepUp?: string; locked?: string }> = {
   "org.read": { group: "Company", label: "View the company" },
   "org.manage": { group: "Company", label: "Rename the company, transfer ownership", stepUp: "transferring ownership" },
   "members.read": { group: "People", label: "View members" },
@@ -10,7 +10,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "members.remove": { group: "People", label: "Remove members", stepUp: "every removal" },
   "roles.read": { group: "Roles", label: "View roles and what they allow" },
   "roles.assign": { group: "Roles", label: "Change a member’s role", stepUp: "every change" },
-  "roles.manage": { group: "Roles", label: "Create custom roles", unused: true },
+  "roles.manage": { group: "Roles", label: "Create custom roles", locked: "Policy-locked · 4 fixed roles" },
   "audit.read": { group: "Audit log", label: "Read, verify and anchor the audit log" },
   "audit.export": { group: "Audit log", label: "Export the audit log", stepUp: "every export" },
 };

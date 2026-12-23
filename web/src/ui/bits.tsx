@@ -1,6 +1,8 @@
 import { Check, ChevronDown, Copy, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { motion } from "motion/react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Severity } from "../api/types";
+import { useFlat } from "../lib/motion";
 
 export function PageHeader({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
@@ -22,11 +24,34 @@ export const Badge = ({ tone = "neutral", children }: { tone?: Tone; children: R
   <span className={`inline-flex items-center gap-1.5 rounded-control border px-1.5 align-middle py-0.5 text-caption whitespace-nowrap ${TONES[tone]}`}>{children}</span>
 );
 
-export const Dot = ({ tone }: { tone: Tone }) => (
-  <span aria-hidden className={`inline-block size-1.5 shrink-0 rounded-full ${{ neutral: "bg-faint", gold: "bg-gold", verified: "bg-verified", threat: "bg-threat" }[tone]}`} />
+/** `live` adds a slow ping, for a status that is being watched right now. */
+export const Dot = ({ tone, live = false }: { tone: Tone; live?: boolean }) => (
+  <span aria-hidden className={`${live ? "ping" : ""} relative inline-block size-1.5 shrink-0 rounded-full ${{ neutral: "bg-faint", gold: "bg-gold", verified: "bg-verified", threat: "bg-threat" }[tone]}`} />
 );
 
 export const SEVERITY_TONE: Record<Severity, Tone> = { info: "neutral", warning: "gold", critical: "threat" };
+
+/** A number that rolls to its new value. Digits keep their width, so nothing around it moves. */
+export function Rolling({ value, unit = "" }: { value: number; unit?: string }) {
+  const { flat } = useFlat();
+  const box = useRef<HTMLSpanElement>(null);
+  const shown = useRef(0);
+  useLayoutEffect(() => {
+    const write = (n: number) => { shown.current = n; box.current!.textContent = Math.round(n).toLocaleString("en") + unit; };
+    const from = shown.current;
+    if (flat || from === value) { write(value); return; }
+    write(from);
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.min(1, Math.max(0, now - start) / ROLL_MS);
+      write(from + (value - from) * (1 - (1 - t) ** 4));
+      if (t < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [value, unit, flat]);
+  return <span ref={box} className="tabular-nums" />;
+}
+const ROLL_MS = 700;
 
 /** A row of cards that both count and filter. */
 export function SummaryCards<Id extends string>({ label, cards, active, onSelect }: {
@@ -36,9 +61,9 @@ export function SummaryCards<Id extends string>({ label, cards, active, onSelect
     <div role="group" aria-label={label} className="grid grid-cols-2 gap-2 md:auto-cols-fr md:grid-flow-col md:grid-cols-none">
       {cards.map(({ id, label, value }) => (
         <button key={id} type="button" aria-pressed={active === id} onClick={() => onSelect(id)}
-          className={`min-h-[60px] rounded-card border px-3 py-2 text-left transition-colors duration-150 ${active === id ? "border-gold bg-panel" : "border-line bg-panel hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
+          className={`spot min-h-[60px] rounded-card border px-3 py-2 text-left transition-colors duration-150 ${active === id ? "border-gold bg-panel" : "border-line bg-panel hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
           <span className={`block text-cell ${active === id ? "text-gold" : "text-muted"}`}>{label}</span>
-          <span className="block text-section font-semibold tabular-nums">{value}</span>
+          <span className="block text-section font-semibold tabular-nums">{typeof value === "number" ? <Rolling value={value} /> : value}</span>
         </button>
       ))}
     </div>
@@ -78,15 +103,21 @@ export function CopyText({ text, label }: { text: string; label: string }) {
   );
 }
 
-export const Segments = <Id extends string>({ label, value, options, onChange }: {
+export function Segments<Id extends string>({ label, value, options, onChange }: {
   label: string; value: Id; options: { id: Id; label: ReactNode }[]; onChange: (id: Id) => void;
-}) => (
-  <div role="group" aria-label={label} className="inline-flex rounded-control border border-line bg-panel md:pointer-fine:p-0.5">
-    {options.map((option) => (
-      <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}
-        className={`min-h-[44px] rounded-[5px] px-3 text-cell md:pointer-fine:min-h-[26px] md:pointer-fine:rounded-[4px] ${value === option.id ? "bg-active text-ink" : "text-muted hover:text-ink"}`}>
-        {option.label}
-      </button>
-    ))}
-  </div>
-);
+}) {
+  const pill = useId();
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-control border border-line bg-panel md:pointer-fine:p-0.5">
+      {options.map((option) => (
+        <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}
+          className={`relative isolate min-h-[44px] rounded-[5px] px-3 text-cell transition-colors duration-150 md:pointer-fine:min-h-[26px] md:pointer-fine:rounded-[4px] ${value === option.id ? "text-ink" : "text-muted hover:text-ink"}`}>
+          {value === option.id && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-[inherit] bg-active" />}
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+/** How a marker slides from one choice to the next. */
+export const SLIDE = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 } as const;

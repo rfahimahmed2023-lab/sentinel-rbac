@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, StepUpCancelled } from "../api/client";
 import { useApi } from "../api/context";
 import { formatClock } from "../lib/format";
@@ -10,28 +10,34 @@ import { errorText } from "../ui/states";
 
 interface Waiting { promise: Promise<void>; resolve: () => void; reject: (error: Error) => void }
 
+const StepUpContext = createContext<() => Promise<void>>(() => Promise.reject(new StepUpCancelled()));
+/** Opens the password prompt without an action behind it. Resolves once the password is confirmed. */
+export const useStepUp = () => useContext(StepUpContext);
+
 /** Opens the password prompt whenever an action needs one, then lets the action carry on. */
 export function StepUpProvider({ children }: { children: ReactNode }) {
   const api = useApi();
   const [open, setOpen] = useState(false);
   const waiting = useRef<Waiting | null>(null);
 
+  const ask = useCallback(() => {
+    // Several requests at once share one prompt.
+    if (!waiting.current) {
+      const { promise, resolve, reject } = Promise.withResolvers<void>();
+      waiting.current = { promise, resolve, reject };
+      setOpen(true);
+    }
+    return waiting.current.promise;
+  }, []);
+
   useEffect(() => {
-    api.onPasswordNeeded(() => {
-      // Several requests at once share one prompt.
-      if (!waiting.current) {
-        const { promise, resolve, reject } = Promise.withResolvers<void>();
-        waiting.current = { promise, resolve, reject };
-        setOpen(true);
-      }
-      return waiting.current.promise;
-    });
+    api.onPasswordNeeded(ask);
     return () => {
       api.onPasswordNeeded(null);
       waiting.current?.reject(new StepUpCancelled());
       waiting.current = null;
     };
-  }, [api]);
+  }, [api, ask]);
 
   function finish(settle: (waiting: Waiting) => void) {
     if (waiting.current) settle(waiting.current);
@@ -39,10 +45,10 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     setOpen(false);
   }
   return (
-    <>
+    <StepUpContext value={ask}>
       {children}
       {open && <StepUpDialog onDone={() => finish((w) => w.resolve())} onCancel={() => finish((w) => w.reject(new StepUpCancelled()))} />}
-    </>
+    </StepUpContext>
   );
 }
 
@@ -73,7 +79,7 @@ function StepUpDialog({ onDone, onCancel }: { onDone: () => void; onCancel: () =
     <Modal title="Confirm your password" onClose={onCancel} alert>
       <form onSubmit={submit} className="contents">
         <ModalBody className="space-y-4">
-          <p className="text-muted">This action needs a fresh password check. It then covers you for 5 minutes.</p>
+          <p className="text-muted">Sensitive actions need a fresh password check. One check covers you for 5 minutes.</p>
           <Field label="Password" type="password" autoComplete="current-password" required maxLength={128} data-autofocus
             value={password} onChange={(event) => { setPassword(event.target.value); if (!locked) setLockedUntil(null); }} error={problem} />
         </ModalBody>

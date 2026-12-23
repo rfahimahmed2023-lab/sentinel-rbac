@@ -8,6 +8,7 @@ import { forgetLinkToken, linkToken } from "../lib/link-token";
 import { Button } from "../ui/button";
 import { Field, NewPasswordField } from "../ui/field";
 import { ErrorNote } from "../ui/states";
+import { REVEAL } from "../shell/reveal";
 import { AuthCard, TextLink, useAuthSubmit } from "./auth-layout";
 
 const Lockout = ({ seconds }: { seconds: number }) => seconds > 0 && (
@@ -29,7 +30,7 @@ export function LoginPage() {
   const { state } = useLocation() as { state: { from?: string; note?: string } | null };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const { onSubmit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), email.trim().toLowerCase());
+  const { onSubmit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), { lockKey: email.trim().toLowerCase(), password, opens: true });
   return (
     <AuthCard title="Sign in" intro={state?.note ?? "Use your work email and password."}
       footer={<div className="flex flex-wrap items-center justify-between gap-x-4"><span>No account? <TextLink to="/register">Create one</TextLink></span></div>}>
@@ -56,7 +57,7 @@ export function RegisterPage() {
   const api = useApi();
   const [form, setForm] = useState({ name: "", organizationName: "", email: "", password: "" });
   const [sent, setSent] = useState(false);
-  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => { await api.open("/v1/auth/register", form); setSent(true); });
+  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => { await api.open("/v1/auth/register", form); setSent(true); }, { password: form.password, armed: sent });
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
   if (sent) return <CheckEmail email={form.email} what="a link to confirm it. The link works for 24 hours" />;
   const passwordError = leaked(code, error);
@@ -83,9 +84,7 @@ export function VerifyEmailPage() {
   const [password, setPassword] = useState("");
   const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => {
     await api.verifyEmail({ token: linkToken(), password });
-    forgetLinkToken();
-    await navigate("/", { replace: true });
-  });
+  }, { password, opens: true, then: () => { forgetLinkToken(); return navigate("/", { replace: true, state: REVEAL }); } });
   if (!linkToken() || code === "invalid_link") return <BadLink what="Confirmation" to="/login" action="Sign in to get a new link" />;
   return (
     <AuthCard title="Confirm your email" intro="Enter the password you chose, to show that this account is yours.">
@@ -127,7 +126,7 @@ export function ResetPasswordPage() {
     await api.open("/v1/auth/password/reset", { token: linkToken(), password });
     forgetLinkToken();
     await navigate("/login", { replace: true, state: { note: "Your password is changed. Sign in with the new one." } });
-  });
+  }, { password });
   if (!linkToken() || code === "invalid_link") return <BadLink what="Password reset" to="/forgot-password" action="Send a new link" />;
   const passwordError = leaked(code, error);
   return (
@@ -182,7 +181,7 @@ function JoinWithNewAccount() {
     const joined = await api.open<{ name: string }>("/v1/auth/invitations/register", { token: linkToken(), name, password });
     forgetLinkToken();
     await navigate("/login", { replace: true, state: { note: `You joined ${joined.name}. Sign in with the address the invitation was sent to.` } });
-  });
+  }, { password });
   if (code === "invalid_link") return <BadLink what="Invitation" to="/login" action="Go to sign in" />;
   const passwordError = leaked(code, error);
   const signIn = <TextLink to="/login" state={{ from: "/accept-invite", note: "Sign in to accept the invitation." }}>Sign in to accept</TextLink>;

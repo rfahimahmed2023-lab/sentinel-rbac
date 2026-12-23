@@ -3,17 +3,18 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import type { ApiClient } from "./api/client";
 import { ApiContext, useApi, useSession } from "./api/context";
-import { AuthLayout, useAperture } from "./auth/auth-layout";
+import { AuthLayout, useGate, useGateTime } from "./auth/auth-layout";
 import { ForgotPasswordPage, InvitationPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "./auth/pages";
 import { StepUpProvider } from "./auth/step-up";
 import { BrandLogo } from "./brand/brand-logo";
-import { MotionProvider, useFlat } from "./lib/motion";
+import { MotionProvider } from "./lib/motion";
 import { AuditPage } from "./pages/audit";
 import { MembersPage } from "./pages/members";
 import { OverviewPage } from "./pages/overview";
 import { RbacPage } from "./pages/rbac";
 import { SecurityPage } from "./pages/security";
 import { TenantsPage } from "./pages/tenants";
+import { REVEAL } from "./shell/reveal";
 import { Shell } from "./shell/shell";
 import { Button } from "./ui/button";
 import { Empty } from "./ui/states";
@@ -77,18 +78,18 @@ function SignedInOnly() {
   return <Shell key={organizationId} />;
 }
 
-/** Leaves the green pulse of the iris on screen for a moment after signing in. */
+/** Lets the gate open before the dashboard takes over. */
 function SignedOutOnly() {
   const { status } = useSession();
-  const { flat } = useFlat();
+  const gateTime = useGateTime();
   const navigate = useNavigate();
   const { state } = useLocation() as { state: { from?: string } | null };
   const [atStart] = useState(status);
   const from = state?.from ?? "/";
   useEffect(() => {
     if (status !== "signed-in") return;
-    const timer = setTimeout(() => void navigate(from, { replace: true }), atStart === "signed-in" || flat ? 0 : 600);
+    const timer = setTimeout(() => void navigate(from, { replace: true, state: atStart === "signed-in" ? null : REVEAL }), atStart === "signed-in" ? 0 : gateTime);
     return () => clearTimeout(timer);
-  }, [status, from, flat, atStart, navigate]);
-  return <Outlet context={useAperture()} />;
+  }, [status, from, gateTime, atStart, navigate]);
+  return <Outlet context={useGate()} />;
 }

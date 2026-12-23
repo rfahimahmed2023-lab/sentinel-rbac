@@ -1,5 +1,6 @@
 import { Box, ChevronsUpDown, KeyRound, Link2, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { useEffect, useId, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useActiveCompany, useApi, useMe, useOwnMembership, usePermissions, useSession } from "../api/context";
 import { BrandLogo } from "../brand/brand-logo";
@@ -8,13 +9,15 @@ import { formatAgo, formatClock } from "../lib/format";
 import { useCountdown, useMediaQuery } from "../lib/hooks";
 import { can3d, useFlat } from "../lib/motion";
 import { mainRole } from "../lib/permissions";
-import { Dot } from "../ui/bits";
+import { trackSpot } from "../lib/spot";
+import { Dot, SLIDE } from "../ui/bits";
 import { IconButton } from "../ui/button";
 import { Modal } from "../ui/dialog";
 import { Menu } from "../ui/menu";
 import { ErrorNote } from "../ui/states";
 import { CommandPalette } from "./command-palette";
 import { allowedNav } from "./nav";
+import { isReveal } from "./reveal";
 import { explain, useVerify, VerifyProvider } from "./verify";
 
 export const Shell = () => <VerifyProvider><Frame /></VerifyProvider>;
@@ -22,7 +25,8 @@ export const Shell = () => <VerifyProvider><Frame /></VerifyProvider>;
 function Frame() {
   const api = useApi();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const [reveal] = useState(() => isReveal(state));
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -39,6 +43,7 @@ function Frame() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  useEffect(trackSpot, []);
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
   const attempt = (work: Promise<unknown>) => { setError(null); work.catch(setError); };
@@ -46,7 +51,7 @@ function Frame() {
   const signOut = () => attempt(api.signOut());
 
   return (
-    <div className="flex min-h-dvh">
+    <div className={`flex min-h-dvh ${reveal ? "reveal" : ""}`}>
       <a href="#main" className="sr-only z-50 rounded-control bg-gold px-3 py-2 text-on-gold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
       <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line md:flex ${full ? "w-[240px]" : "w-14 items-center"}`}>
         <div className={`flex h-14 items-center ${full ? "px-4" : ""}`}><BrandLogo withName={full} /></div>
@@ -62,10 +67,10 @@ function Frame() {
             <div className="flex-1" />
             <StepUpPill />
             <ChainBadge />
-            <button type="button" onClick={() => setPalette(true)} aria-label="Search commands and pages"
+            <button type="button" onClick={() => setPalette(true)}
               className="control control-square flex items-center justify-center gap-2 rounded-control text-muted hover:bg-hover hover:text-ink lg:border lg:border-line lg:px-2.5 lg:hover:border-line-strong">
               <Search className="size-4" aria-hidden />
-              <span className="hidden text-cell lg:inline">Search</span>
+              <span className="text-cell max-lg:sr-only">Search<span className="sr-only"> commands and pages</span></span>
               <kbd aria-hidden className="hidden rounded-[4px] bg-active px-1 font-mono text-label tracking-normal lg:inline">{/Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
             </button>
             <ViewToggle />
@@ -89,6 +94,7 @@ function Frame() {
 
 function Navigation({ compact, onNavigate }: { compact: boolean; onNavigate?: () => void }) {
   const permissions = usePermissions();
+  const pill = useId(); // The drawer and the sidebar each slide their own.
   return (
     <nav aria-label="Main" className={`min-h-0 w-full flex-1 overflow-y-auto py-2 ${compact ? "px-1.5" : "px-2"}`}>
       {allowedNav(permissions).map(({ group, items }) => (
@@ -96,8 +102,11 @@ function Navigation({ compact, onNavigate }: { compact: boolean; onNavigate?: ()
           {!compact && <div className="px-2.5 pb-1 text-label font-medium text-faint uppercase">{group}</div>}
           {items.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === "/"} onClick={onNavigate} aria-label={compact ? label : undefined} title={compact ? label : undefined}
-              className={({ isActive }) => `control relative flex items-center gap-2.5 rounded-control text-cell transition-colors duration-150 ${compact ? "justify-center" : "px-2.5"} ${isActive ? "bg-active font-medium text-ink before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-gold" : "text-muted hover:bg-hover hover:text-ink"}`}>
-              <Icon className="size-4 shrink-0" aria-hidden />{!compact && label}
+              className={({ isActive }) => `control relative isolate flex items-center gap-2.5 rounded-control text-cell transition-colors duration-150 ${compact ? "justify-center" : "px-2.5"} ${isActive ? "font-medium text-ink" : "text-muted hover:bg-hover hover:text-ink"}`}>
+              {({ isActive }) => <>
+                {isActive && <motion.span layoutId={pill} transition={SLIDE} className="absolute inset-0 -z-10 rounded-control bg-active before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-gold" />}
+                <Icon className="size-4 shrink-0" aria-hidden />{!compact && label}
+              </>}
             </NavLink>
           ))}
         </div>
@@ -115,7 +124,7 @@ function Account({ compact, onSignOut }: { compact: boolean; onSignOut: () => vo
       <Menu label={[user?.name, membership?.roles.map((role) => role.name).join(", "), "your account"].filter(Boolean).join(" ")} up align="left"
         triggerClass={`control flex w-full items-center gap-2.5 rounded-control text-left hover:bg-hover ${compact ? "justify-center" : "px-2 py-1.5"}`}
         trigger={<>
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-active text-caption font-medium" aria-hidden>{user?.name.trim()[0]?.toUpperCase() ?? "?"}</span>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-active text-caption font-medium before:content-[attr(data-initial)]" aria-hidden data-initial={user?.name.trim()[0]?.toUpperCase() ?? "?"} />
           {!compact && <span className="min-w-0 flex-1"><span className="block truncate text-cell">{user?.name ?? "…"}</span><span className="block text-caption text-muted">{membership ? <RoleBadge role={mainRole(membership)} /> : user?.email}</span></span>}
         </>}
         items={[
@@ -164,7 +173,10 @@ function ChainBadge() {
   return (
     <button type="button" onClick={() => void navigate("/audit")} aria-label={`${text}. Open the audit log`} title={check ? `${text}, ${formatAgo(check.checkedAt)}` : text}
       className="control control-square flex shrink-0 items-center justify-center gap-2 rounded-control px-2 text-cell text-muted hover:bg-hover hover:text-ink">
-      <Link2 className={`size-4 ${{ neutral: "text-faint", gold: "text-gold", verified: "text-verified", threat: "text-threat" }[tone]}`} aria-hidden />
+      <span className="relative flex">
+        <Link2 className={`size-4 ${{ neutral: "text-faint", gold: "text-gold", verified: "text-verified", threat: "text-threat" }[tone]}`} aria-hidden />
+        {tone === "verified" && !pending && <span className="absolute -top-1 -right-1 flex"><Dot tone="verified" live /></span>}
+      </span>
       <span className={`hidden lg:inline ${tone === "threat" ? "text-threat" : ""}`}>{text}</span>
     </button>
   );

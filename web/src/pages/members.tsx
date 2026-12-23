@@ -34,7 +34,7 @@ export function MembersPage() {
   const total = (role: RoleFilter) => {
     if (!everyone) return "…";
     const n = role === "all" ? everyone.members.length : everyone.members.filter((member) => member.roles.some((r) => r.name.toLowerCase() === role)).length;
-    return `${n}${everyone.more ? "+" : ""}`;
+    return everyone.more ? `${n}+` : n;
   };
   const reset = () => { setFilter("all"); setStatus(""); setText(""); };
 

@@ -1,8 +1,8 @@
 import { Download } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
-  useActiveCompany, useAuditEvents, useCompany, useCompanyChange, useEventsAround, useLatestEvents, useMembers, usePermissions,
+  useActiveCompany, useAnchor, useAuditEvents, useCompany, useEventsAround, useGenesis, useLatestEvents, useMembers, usePermissions,
 } from "../api/context";
 import type { AuditEvent, AuditFilters, Severity } from "../api/types";
 import { LottieIndicator } from "../brand/lottie-indicator";
@@ -10,7 +10,7 @@ import { ACTION_NAMES, actionLabel, CATEGORIES, type Category, count, formatAgo,
 import { useMediaQuery, usePageTitle, useWide } from "../lib/hooks";
 import { blockState, explain, useVerify } from "../shell/verify";
 import { Chain, FlatChain } from "../three/chain";
-import { chipControl, FilterChip, PageHeader, SummaryCards } from "../ui/bits";
+import { chipControl, FilterChip, PageHeader, Rolling, SummaryCards } from "../ui/bits";
 import { Button, buttonStyle } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Empty, ErrorNote, ErrorPanel, NoAccess, SkeletonRows } from "../ui/states";
@@ -126,17 +126,21 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
   const wide = useWide();
   const roomy = useMediaQuery("(min-width: 1280px)");
   const { data: events, error: loadError, refetch } = useLatestEvents(10);
-  const { check, pending, error, run, ms } = useVerify();
-  const [hovered, setHovered] = useState<AuditEvent | null>(null);
+  const genesis = useGenesis().data;
+  const { check, pending, error, run, ms, id } = useVerify();
   const result = check ? explain(check.result) : null;
   const room = roomy ? 10 : 7;
-  const newest = (events ?? []).slice(0, room).toReversed();
+  // The ledger starts at event 1. What lies between it and the rest is drawn as one gap.
+  const latest = (events ?? []).slice(0, room);
+  const opening = genesis && latest.length > 0 && latest.at(-1)!.sequence > 1 ? [genesis] : [];
+  const newest = latest.slice(0, room - opening.length).toReversed();
   // A break is usually older than the newest events, so the chain moves to where it is.
   const brokenAt = check && !check.result.valid ? check.result.brokenAtSequence : null;
   const hidden = brokenAt !== null && newest.length > 0 && brokenAt < newest[0]!.sequence;
   const around = useEventsAround(hidden ? brokenAt : null).data?.toReversed() ?? [];
-  const shown = hidden && around.length > 0 ? windowAround(around, brokenAt, room) : newest;
-  const blocks = shown.map((event) => ({ event, state: blockState(event, check?.result) }));
+  const shown = hidden && around.length > 0 ? windowAround(around, brokenAt, room - opening.length) : newest;
+  const drawn = shown[0]?.sequence === 1 ? shown : [...opening, ...shown];
+  const blocks = drawn.map((event, i) => ({ event, state: blockState(event, check?.result), gap: i === 0 ? 0 : event.sequence - drawn[i - 1]!.sequence - 1 }));
   // A deleted event has no block of its own. The one after the gap shows the break.
   const afterGap = brokenAt !== null && !blocks.some((block) => block.state === "broken") ? blocks.find(({ event }) => event.sequence > brokenAt) : undefined;
   if (afterGap && hidden === (shown !== newest)) afterGap.state = "broken";
@@ -145,11 +149,10 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
   return (
     <section aria-label="Hash chain" className="panel overflow-hidden">
       <div className="relative h-[112px] md:h-[240px] 2xl:h-[280px]">
-        {events ? <Drawing {...{ blocks, selected, onSelect }} checking={pending} onHover={setHovered} /> : <div className="skeleton absolute inset-4" />}
+        {events ? <Drawing {...{ blocks, selected, onSelect }} checking={pending} run={id} /> : <div className="skeleton absolute inset-4" />}
       </div>
       <p className="data truncate border-t border-line px-4 py-2 text-muted" aria-live="off">
-        {hovered ? <>#{hovered.sequence} {actionLabel(hovered.action)}, {shortHash(hovered.previousHash)} → <span className="text-ink">{shortHash(hovered.hash)}</span></>
-          : blocks.length > 0 ? `Events ${blocks[0]!.event.sequence} to ${blocks.at(-1)!.event.sequence}${shown === newest ? "" : ", where the chain broke"}. Select one to inspect it.` : "…"}
+        {blocks.length > 0 ? caption(shown, shown !== newest, check?.result.valid ? check.result.verifiedCount : null) : "…"}
       </p>
       <div className="flex flex-col gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-3" aria-live="polite">
@@ -163,8 +166,8 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
             <ErrorNote error={error} className="mt-1" />
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="data text-muted">{ms !== null ? `${ms.toLocaleString("en")} ms` : check ? formatAgo(check.checkedAt) : ""}</span>
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <span className="data text-muted">{ms !== null ? <Rolling key={id} value={ms} unit=" ms" /> : check ? formatAgo(check.checkedAt) : ""}</span>
           <AnchorButton />
           <Button look="primary" onClick={run} busy={pending}>Verify Live Chain</Button>
         </div>
@@ -180,8 +183,16 @@ function windowAround(events: AuditEvent[], sequence: number, room: number) {
   return events.slice(start, start + room);
 }
 
+function caption(shown: AuditEvent[], moved: boolean, checked: number | null): ReactNode {
+  const last = shown.at(-1)!.sequence;
+  if (moved) return `Events ${shown[0]!.sequence} to ${last}, where the chain broke. Select one to inspect it.`;
+  // A check is written to the log after it has finished, so it cannot have covered itself.
+  if (checked !== null && last > checked) return `Events up to ${checked.toLocaleString("en")} were checked. The gold ones came after, starting with the record of the check.`;
+  return `Newest event: ${last.toLocaleString("en")}. Select a block to inspect it.`;
+}
+
 function AnchorButton() {
-  const anchor = useCompanyChange((api, path) => api.call<{ sequence: number }>(`${path}/audit-events/anchor`, { method: "POST" }));
+  const anchor = useAnchor();
   return (
     <span className="flex flex-col items-end gap-1">
       <Button onClick={() => anchor.mutate(undefined)} busy={anchor.isPending} title="Copy the newest hash to the external store now">{anchor.data ? `Anchored at ${anchor.data.sequence}` : "Anchor now"}</Button>

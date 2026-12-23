@@ -1,7 +1,7 @@
 import {
   keepPreviousData, QueryClient, useInfiniteQuery, useMutation, type UseMutationOptions, useQuery, useQueryClient,
 } from "@tanstack/react-query";
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import { type ApiClient, ApiError } from "./client";
 import type {
   AuditEvent, AuditFilters, Company, Invitation, Me, Member, Permission, Role, Session, Severity, Verification,
@@ -124,6 +124,12 @@ export function useSessions() {
   });
 }
 
+/** How long a request took on the wire. The browser's own record leaves out the time the page was busy drawing. */
+function tookSince(start: number, end: string): number {
+  const entry = performance.getEntriesByType?.("resource").findLast(({ name, startTime }) => startTime >= start && name.endsWith(end));
+  return Math.max(1, Math.round(entry?.duration || performance.now() - start));
+}
+
 export function useHealth() {
   const api = useApi();
   return useQuery({
@@ -131,7 +137,7 @@ export function useHealth() {
     queryFn: async () => {
       const start = performance.now();
       const ok = await api.open<{ status: string }>("/health").then(({ status }) => status === "ok", () => false);
-      return { ok, ms: Math.round(performance.now() - start) };
+      return { ok, ms: tookSince(start, "/health") };
     },
   });
 }
@@ -162,6 +168,19 @@ export function useLatestEvents(limit: number, severity?: Severity) {
   });
 }
 
+/** Event 1, the start of the chain. A company's log always opens with one of these two actions. */
+export function useGenesis() {
+  const { api, organizationId, path } = useCompany();
+  return useQuery({
+    queryKey: [organizationId, "audit-genesis"], enabled: useMay("audit.read"), staleTime: Infinity,
+    queryFn: async ({ signal }) => {
+      const found = await Promise.all(["auth.registered", "org.created"].map(async (action) =>
+        (await api.call<AuditPage>(`${path}/audit-events?${auditQuery({ action }, 1)}`, { signal })).events[0]));
+      return found.find((event) => event?.sequence === 1) ?? null;
+    },
+  });
+}
+
 const PAGES_BACK = 10;
 
 /**
@@ -188,7 +207,7 @@ export function useEventsAround(sequence: number | null) {
 
 export interface CheckResult { result: Verification; checkedAt: string; /** Measured in this browser. Null for a check read from the log. */ ms: number | null }
 
-/** The latest check of this company's chain, by anyone, as recorded in the log. Running one is always the person's choice. */
+/** The latest check of this company's chain, by anyone, as recorded in the log. Opening the overview runs one, and people can run more. */
 export function useLastCheck() {
   const { api, organizationId, path } = useCompany();
   return useQuery({
@@ -202,24 +221,26 @@ export function useLastCheck() {
   });
 }
 
-const VERIFY = ["verify-chain"];
+/** Runs a check now, and puts the answer where everything that shows one reads it. */
 export function useVerifyChain() {
   const { api, organizationId, path } = useCompany();
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationKey: VERIFY,
-    mutationFn: async (): Promise<CheckResult> => {
-      const start = performance.now();
-      const result = await api.call<Verification>(`${path}/audit-events/verify`, { method: "POST" });
-      return { result, checkedAt: new Date().toISOString(), ms: Math.round(performance.now() - start) };
-    },
-    onSuccess: (check) => {
-      queryClient.setQueryData([organizationId, "last-check"], check);
-      void queryClient.invalidateQueries({ queryKey: [organizationId, "audit"] });
-      void queryClient.invalidateQueries({ queryKey: [organizationId, "audit-latest"] });
-    },
-  });
+  return useCallback(async (): Promise<CheckResult> => {
+    const start = performance.now();
+    const result = await api.call<Verification>(`${path}/audit-events/verify`, { method: "POST" });
+    const check = { result, checkedAt: new Date().toISOString(), ms: tookSince(start, "/audit-events/verify") };
+    void queryClient.invalidateQueries({ queryKey: [organizationId, "audit"] });
+    // The check itself is a new event. Fetching it first keeps the drawing from shifting during the sweep.
+    await queryClient.invalidateQueries({ queryKey: [organizationId, "audit-latest"] });
+    // An older answer that is still on its way must not replace this one.
+    await queryClient.cancelQueries({ queryKey: [organizationId, "last-check"] });
+    queryClient.setQueryData([organizationId, "last-check"], check);
+    return check;
+  }, [api, organizationId, path, queryClient]);
 }
+
+/** Copies the newest hash to the store outside the database. */
+export const useAnchor = () => useCompanyChange((api, path) => api.call<{ sequence: number }>(`${path}/audit-events/anchor`, { method: "POST" }));
 
 /** A change to the company. Refreshes everything about it afterwards, also after a failure. */
 export function useCompanyChange<Input, Output = void>(

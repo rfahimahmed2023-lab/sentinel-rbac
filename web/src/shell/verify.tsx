@@ -1,4 +1,5 @@
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ApiError } from "../api/client";
 import { type CheckResult, useLastCheck, useSession, useVerifyChain } from "../api/context";
 import type { AuditEvent, Verification } from "../api/types";
 import type { Tone } from "../ui/bits";
@@ -6,12 +7,16 @@ import type { BlockState } from "../three/chain";
 
 interface Verify {
   run: () => void;
+  /** Checks unless one ran here in the last few minutes. For pages that show a live result on arrival. */
+  arrive: () => void;
   pending: boolean;
   error: unknown;
   /** The newest check, from this visit or from the log. */
   check: CheckResult | null | undefined;
   /** How long the last check run here took, there and back. */
   ms: number | null;
+  /** Names the last check run here, so a drawing can play it. */
+  id: string | null;
 }
 const VerifyContext = createContext<Verify | null>(null);
 
@@ -22,11 +27,38 @@ export function VerifyProvider({ children }: { children: ReactNode }) {
 }
 
 function CompanyVerify({ children }: { children: ReactNode }) {
-  const mutation = useVerifyChain();
+  const verify = useVerifyChain();
   const check = useLastCheck().data;
-  const [ms, setMs] = useState<number | null>(null);
-  const run = () => { if (!mutation.isPending) mutation.mutate(undefined, { onSuccess: (done) => setMs(done.ms) }); };
-  return <VerifyContext value={{ run, pending: mutation.isPending, error: mutation.error, check, ms }}>{children}</VerifyContext>;
+  const [last, setLast] = useState<CheckResult | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState<{ error: unknown; byItself: boolean } | null>(null);
+  const busy = useRef(false);
+  const startedAt = useRef(0);
+
+  const start = useCallback(async (byItself: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
+    startedAt.current = Date.now();
+    setPending(true);
+    setFailed(null);
+    await verify().then(setLast, (error: unknown) => setFailed({ error, byItself }));
+    busy.current = false;
+    setPending(false);
+  }, [verify]);
+  const run = useCallback(() => void start(false), [start]);
+  // Every check is written to the log and a person may run 20 in 10 minutes, so walking between pages must not use them up.
+  const arrive = useCallback(() => { if (Date.now() - startedAt.current > ARRIVAL_EVERY) void start(true); }, [start]);
+
+  // Nobody asked for the check on arrival. If the limit stops it, the last logged result is the better answer.
+  const quiet = check && failed?.byItself && failed.error instanceof ApiError && failed.error.status === 429;
+  return <VerifyContext value={{ run, arrive, pending, error: quiet ? null : failed?.error, check, ms: last?.ms ?? null, id: last?.checkedAt ?? null }}>{children}</VerifyContext>;
+}
+const ARRIVAL_EVERY = 5 * 60_000;
+
+/** Runs a check when a page opens. */
+export function useVerifyOnArrival(allowed: boolean) {
+  const { arrive } = useVerify();
+  useEffect(() => { if (allowed) arrive(); }, [allowed, arrive]);
 }
 
 export function useVerify(): Verify {
