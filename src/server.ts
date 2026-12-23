@@ -6,6 +6,7 @@ import { connect } from "./db/client.js";
 import { createApp } from "./http/app.js";
 import { clientIp } from "./http/client-ip.js";
 import { consoleMailer } from "./mail.js";
+import { createOrganizationService } from "./orgs/service.js";
 
 const config = loadConfig();
 if (config.NODE_ENV === "production") {
@@ -13,8 +14,10 @@ if (config.NODE_ENV === "production") {
 }
 
 const { db, close } = await connect(config.DATABASE_URL);
+const shared = { db, mailer: consoleMailer, appOrigin: config.APP_ORIGIN };
 const app = createApp({
-  auth: createAuthService({ db, jwtKey: config.JWT_SECRET, mailer: consoleMailer, appOrigin: config.APP_ORIGIN }),
+  auth: createAuthService({ ...shared, jwtKey: config.JWT_SECRET }),
+  orgs: createOrganizationService(shared),
   appOrigin: config.APP_ORIGIN,
   clientIp: (c) =>
     clientIp(getConnInfo(c).remote.address ?? "0.0.0.0", c.req.header("x-forwarded-for"), config.TRUSTED_PROXIES),

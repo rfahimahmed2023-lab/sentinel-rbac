@@ -2,6 +2,7 @@ import { jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 
 export const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
+export const STEP_UP_LIFETIME_SECONDS = 5 * 60;
 const ISSUER = "sentinel-rbac";
 const AUDIENCE = "sentinel-api";
 
@@ -14,23 +15,23 @@ export interface AccessClaims {
 
 const payloadSchema = z.object({ sub: z.uuid(), sid: z.uuid(), org: z.uuid().nullable() });
 
-export function signAccessToken(key: Uint8Array, claims: AccessClaims): Promise<string> {
+function sign(key: Uint8Array, claims: AccessClaims, typ: string, seconds: number): Promise<string> {
   return new SignJWT({ sid: claims.sessionId, org: claims.organizationId })
-    .setProtectedHeader({ alg: "HS256", typ: "at+jwt" })
+    .setProtectedHeader({ alg: "HS256", typ })
     .setSubject(claims.userId)
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
     .setIssuedAt()
-    .setExpirationTime(`${ACCESS_TOKEN_LIFETIME_SECONDS}s`)
+    .setExpirationTime(`${seconds}s`)
     .sign(key);
 }
 
-/** Returns undefined for any token this server did not issue, or that has expired. */
-export async function verifyAccessToken(key: Uint8Array, token: string): Promise<AccessClaims | undefined> {
+/** Returns undefined for any token this server did not issue for this purpose, or that has expired. */
+async function verify(key: Uint8Array, token: string, typ: string): Promise<AccessClaims | undefined> {
   try {
     const { payload } = await jwtVerify(token, key, {
       algorithms: ["HS256"], // Pinned, so a token cannot choose "none" or another algorithm.
-      typ: "at+jwt",
+      typ, // Keeps access and step-up tokens from standing in for each other.
       issuer: ISSUER,
       audience: AUDIENCE,
       requiredClaims: ["exp"],
@@ -41,3 +42,12 @@ export async function verifyAccessToken(key: Uint8Array, token: string): Promise
     return undefined;
   }
 }
+
+export const signAccessToken = (key: Uint8Array, claims: AccessClaims) =>
+  sign(key, claims, "at+jwt", ACCESS_TOKEN_LIFETIME_SECONDS);
+export const verifyAccessToken = (key: Uint8Array, token: string) => verify(key, token, "at+jwt");
+
+/** Proof of a fresh password check. */
+export const signStepUpToken = (key: Uint8Array, claims: AccessClaims) =>
+  sign(key, claims, "step-up+jwt", STEP_UP_LIFETIME_SECONDS);
+export const verifyStepUpToken = (key: Uint8Array, token: string) => verify(key, token, "step-up+jwt");

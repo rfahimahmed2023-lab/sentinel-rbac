@@ -14,3 +14,15 @@ export const consoleMailer: Mailer = {
     console.log(`\n--- Email to ${mail.to} ---\n${mail.subject}\n\n${mail.text}\n---\n`);
   },
 };
+
+export interface Outbox {
+  /** Unawaited, so the time an email takes reveals nothing to the caller. Call it after the commit. */
+  send(mail: Mail): void;
+  /** The token sits after #, which browsers never send to servers, so it stays out of access logs. */
+  link(page: string, token: string): string;
+}
+
+export const createOutbox = (mailer: Mailer, appOrigin: string): Outbox => ({
+  send: (mail) => void mailer.send(mail).catch((error) => console.error("Email could not be sent:", error)),
+  link: (page, token) => `${appOrigin}/${page}#token=${token}`,
+});

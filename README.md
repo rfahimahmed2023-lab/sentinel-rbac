@@ -1,7 +1,7 @@
 # sentinel-rbac
 
 The backend for a multi-company RBAC dashboard with a tamper-evident audit log. Built so far: the database
-foundation (module 1) and authentication (module 2). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
+foundation (module 1), authentication (module 2), and roles, members and invitations (module 3). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
 
 ## Run it
 
@@ -30,8 +30,14 @@ npm run dev          # API on http://localhost:3000, emails printed in the termi
 | `src/auth/service.ts` | Every auth operation and the audit event it writes |
 | `src/auth/sessions.ts` | Session start, refresh token rotation, revocation |
 | `src/auth/throttle.ts` | Progressive lockout and rate limits |
-| `src/http/app.ts` | Routes and middleware |
+| `src/auth/trail.ts` | Writes events and refused attempts to the right audit chain |
+| `drizzle/0005_last_owner.sql` | Database backstop: a company always keeps an active Owner |
+| `src/orgs/access.ts` | `outranks()`: the one rule for who may act on whom |
+| `src/orgs/service.ts` | Companies, members, role changes, invitations |
+| `src/http/company-routes.ts` | Every company route with the permission it needs |
+| `src/http/app.ts` | Auth routes, middleware and the guard on company routes |
 | `test/attacks.test.ts` | Replay, guessing, account discovery, cross-company and forged-token tests |
+| `test/rbac.test.ts` | Permission matrix, escalation, last Owner, step-up, kill-switch and invitation tests |
 
 To change the schema, edit `src/db/schema/`, run `npx drizzle-kit generate --name what_changed`, review the
 SQL and commit it. For grants, triggers or functions use `npx drizzle-kit generate --custom --name what_changed`.
@@ -54,8 +60,36 @@ All under `/v1/auth`. Every request except `GET` must carry the dashboard's `Ori
 | `GET /sessions`, `DELETE /sessions/{id}` | Access token | List and end own devices |
 | `POST /password/forgot`, `POST /password/reset` | | Reset by email |
 
-`GET /v1/orgs/{orgId}/me/permissions` returns the user's permissions in one company. New company routes go in
-`companyRoutes` in `src/http/app.ts`, which checks the token's company and the membership first.
+| `POST /step-up` | Access token and password | Step-up token, valid for 5 minutes |
+| `POST /invitations/accept` | Access token and link token | Joins the company with an existing account |
+| `POST /invitations/register` | Link token | Creates an account and joins. Then sign in |
+
+`POST /v1/orgs` creates another company for a signed-in user, who becomes its Owner.
+
+## Company API
+
+All under `/v1/orgs/{orgId}`. "Password" means the request also needs a step-up token in `X-Step-Up-Token`.
+
+| Method and path | Owner | Admin | Auditor | Member | Password |
+| --- | --- | --- | --- | --- | --- |
+| `GET /` | yes | yes | yes | yes | |
+| `PATCH /` (rename) | yes | | | | |
+| `POST /transfer-ownership` | yes | | | | yes |
+| `GET /me/permissions` | yes | yes | yes | yes | |
+| `GET /members?limit=&after=&search=` | yes | yes | yes | yes | |
+| `PUT /members/{id}/roles` | yes | yes | | | yes |
+| `PATCH /members/{id}` (suspend, reactivate) | yes | yes | | | yes |
+| `DELETE /members/{id}` | yes | yes | | | yes |
+| `GET /roles` | yes | yes | yes | | |
+| `GET /invitations` | yes | yes | | | |
+| `POST /invitations` | yes | yes | | | yes |
+| `DELETE /invitations/{id}` | yes | yes | | | |
+
+An Admin can only act on people, and hand out roles, that rank below Admin. `{id}` is the membership id from
+`GET /members`, not the user id.
+
+To add a route, add a row to `src/http/company-routes.ts` and to the matrix in `test/rbac.test.ts`. A row without a
+permission does not compile, and a row missing from the matrix fails the tests.
 
 The dashboard keeps the access token in memory, never in `localStorage`, and sends one refresh at a time across
 tabs (for example with the Web Locks API). Two at once look like a replay and end the session.
@@ -109,5 +143,32 @@ link and then share your account.
 
 **Auth events go to the audit log of the active company.** Failures and threats to the account go to every company
 the user belongs to. Events with no known user go to a separate chain that no company can read.
+
+**Company routes are closed unless a row opens them.** One guard checks, in order, that the token is for this company
+and the user is an active member (404), that a role grants the route's permission (403), and that dangerous routes have
+a recent password check (403). Another company, an unknown id and a malformed id all give the same 404.
+
+**You can only act on people who rank below you.** Owners outrank everyone. Anyone else must hold every permission the
+other person holds, plus at least one more. The same rule covers the roles you hand out, so an Admin cannot create
+another Admin or an Owner, change their own role, or combine custom roles into something as strong as Admin. Rights are
+read again inside the change while the company is locked, so a demotion takes effect on requests already on their way.
+
+**A company always keeps an active Owner.** The service refuses with `last_owner`, and a database trigger refuses at
+commit as well, which covers races, bugs and manual SQL.
+
+**Dangerous actions need the password again.** The step-up token lasts 5 minutes and only works with the session, user
+and company it was made for. Wrong passwords count towards the sign-in lockout.
+
+*Limit:* it can be used more than once in those 5 minutes, and it is only a password. A second factor would be stronger.
+
+**Suspending or removing someone cuts them off at once.** Every session they have open in the company is revoked, and
+open invitations they sent are cancelled so none is left as a way back in. Sessions in their other companies continue.
+
+**People join only by accepting an invitation.** There is no way to add someone directly, because that would reveal who
+has an account and skip their consent. A link works once, for 7 days, for the invited address only.
+
+**Every change and every refused attempt is logged,** refusals as `access.denied` in the caller's own company. After
+100 refusals in 15 minutes a user's further refused requests get 429 and are not logged, so nobody can bury real events.
+Input that fails validation (400) is not logged.
 
 **Clean-up jobs are still needed** for `login_attempts` (personal data), expired `sessions` and `rate_limits`.

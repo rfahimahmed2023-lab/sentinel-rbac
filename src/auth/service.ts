@@ -1,28 +1,24 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
-import { type NewAuditEvent, recordAuditEvent } from "../db/audit.js";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
-import type { Permission } from "../db/permissions.js";
+import { sessions, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
+import { createOutbox, type Mailer } from "../mail.js";
+import { findMember, type Member } from "../orgs/access.js";
+import { createCompany } from "../orgs/create-company.js";
 import {
-  membershipRoles, memberships, organizations, rolePermissions, roles, sessions, users, userTokens, userTokenPurpose,
-} from "../db/schema/index.js";
-import type { Mail, Mailer } from "../mail.js";
-import { ACCESS_TOKEN_LIFETIME_SECONDS, type AccessClaims, signAccessToken, verifyAccessToken } from "./access-token.js";
-import { AppError, invalidCredentials, invalidLink, notFound, notSignedIn } from "./errors.js";
+  ACCESS_TOKEN_LIFETIME_SECONDS, type AccessClaims, signAccessToken, signStepUpToken, STEP_UP_LIFETIME_SECONDS,
+  verifyAccessToken, verifyStepUpToken,
+} from "./access-token.js";
+import { type AccessDenied, AppError, hidden, invalidCredentials, invalidLink, notFound, notSignedIn } from "./errors.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { findSession, hashToken, revokeAllSessions, revokeSession, rotateRefreshToken, startSession } from "./sessions.js";
 import { beginAttempt, finishAttempt, limitRate, limitRateByIp } from "./throttle.js";
+import { audit, auditedTransaction, auditEverywhere, companiesOf, recordDenial, type RequestInfo } from "./trail.js";
 
 const HOUR = 60 * 60;
 const RESET_LINK_SECONDS = HOUR / 2;
 const VERIFY_LINK_SECONDS = 24 * HOUR;
-
-export interface RequestInfo {
-  ip: string;
-  userAgent: string | null;
-  requestId: string;
-}
 
 export interface SignedIn {
   accessToken: string;
@@ -44,57 +40,12 @@ export interface AuthDependencies {
   minimumResponseMs?: number;
 }
 
-type EventDetails = Pick<NewAuditEvent, "action" | "outcome"> &
-  Partial<Pick<NewAuditEvent, "severity" | "targetType" | "targetId" | "changes" | "sessionId">>;
-
 export type AuthService = ReturnType<typeof createAuthService>;
 
 export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumResponseMs = 400 }: AuthDependencies) {
-  // ---------------------------------------------------------------- Audit
-
-  /** Writes to one company's chain, or to the no-company chain. Changes the context, so call it last. */
-  async function audit(
-    tx: Transaction, info: RequestInfo, organizationId: string | null, userId: string | null, event: EventDetails,
-  ) {
-    await setContext(tx, { ...(organizationId && { organizationId }), ...(userId && { userId }) });
-    await recordAuditEvent(tx, {
-      ...event, ...info, organizationId, actorUserId: userId, actorType: userId ? "user" : "anonymous",
-    });
-  }
-
-  /** The user's active companies, longest-standing first. */
-  async function companiesOf(tx: Transaction, userId: string) {
-    await setContext(tx, { userId });
-    return tx
-      .select({ id: organizations.id, name: organizations.name, slug: organizations.slug })
-      .from(memberships)
-      .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
-      .where(and(eq(memberships.userId, userId), eq(memberships.status, "active"), eq(organizations.status, "active")))
-      .orderBy(asc(memberships.createdAt), asc(memberships.id));
-  }
-
-  /**
-   * Writes to every company the user belongs to, because a threat to the account threatens each of
-   * them. Chains are locked in id order, so two of these cannot deadlock.
-   */
-  async function auditEverywhere(
-    tx: Transaction, info: RequestInfo, userId: string, actorId: string | null, event: EventDetails,
-  ) {
-    const ids = (await companiesOf(tx, userId)).map((company) => company.id).sort();
-    for (const id of ids.length ? ids : [null]) {
-      await audit(tx, info, id, actorId, { targetType: "user", targetId: userId, ...event });
-    }
-  }
+  const { send, link } = createOutbox(mailer, appOrigin);
 
   // ---------------------------------------------------------------- Helpers
-
-  /** Emails go out after the transaction, unawaited, so their speed reveals nothing. */
-  function send(mail: Mail) {
-    mailer.send(mail).catch((error) => console.error("Email could not be sent:", error));
-  }
-
-  /** The token sits after #, which browsers never send to servers, so it stays out of access logs. */
-  const link = (page: string, token: string) => `${appOrigin}/${page}#token=${token}`;
 
   async function evenTiming<T>(work: () => Promise<T>): Promise<T> {
     const [result] = await Promise.allSettled([work(), sleep(minimumResponseMs)]);
@@ -225,15 +176,7 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
         }
         const mail = await sendVerification(tx, user);
 
-        const organizationId = randomUUID();
-        await setContext(tx, { organizationId, userId: user.id });
-        await tx.insert(organizations)
-          .values({ id: organizationId, name: input.organizationName, slug: slugFor(input.organizationName) });
-        const [membership] = await tx.insert(memberships).values({ organizationId, userId: user.id }).returning();
-        const [owner] = await tx.select({ id: roles.id }).from(roles)
-          .where(and(eq(roles.organizationId, organizationId), eq(roles.systemRole, "owner")));
-        await tx.insert(membershipRoles)
-          .values({ organizationId, membershipId: membership!.id, roleId: owner!.id, grantedBy: user.id });
+        const { id: organizationId } = await createCompany(tx, user.id, input.organizationName);
         await audit(tx, info, organizationId, user.id, {
           action: "auth.registered", outcome: "success", targetType: "organization", targetId: organizationId,
         });
@@ -367,17 +310,21 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
      * Lets a request act on a company only if its token was issued for that company and the user is
      * still an active member. Everything else looks like a company that does not exist.
      */
-    async authorizeCompany(claims: AccessClaims, organizationId: string, info: RequestInfo): Promise<void> {
-      if (claims.organizationId === organizationId) {
-        const isMember = await db.transaction(async (tx) =>
-          (await companiesOf(tx, claims.userId)).some((company) => company.id === organizationId));
-        if (isMember) return;
-      }
-      await db.transaction((tx) => audit(tx, info, claims.organizationId, claims.userId, {
-        action: "auth.company_access_denied", outcome: "denied", severity: "warning", sessionId: claims.sessionId,
-        targetType: "organization", targetId: organizationId,
-      }));
-      throw notFound();
+    async authorizeCompany(claims: AccessClaims, organizationId: string, info: RequestInfo): Promise<Member> {
+      return auditedTransaction(db, claims, info, async (tx) => {
+        if (claims.organizationId === organizationId) {
+          await setContext(tx, { organizationId, userId: claims.userId });
+          const member = await findMember(tx, { userId: claims.userId });
+          if (member?.active) return member;
+        }
+        throw hidden({ reason: "wrong_company", targetType: "organization", targetId: organizationId });
+      });
+    },
+
+    /** Logs a refusal decided outside a transaction, then throws it. */
+    async deny(claims: AccessClaims, info: RequestInfo, refusal: AccessDenied): Promise<never> {
+      await recordDenial(db, claims, info, refusal.details);
+      throw refusal;
     },
 
     /**
@@ -385,22 +332,16 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
      * same. Older access tokens still work, but only for the company they name.
      */
     async switchOrganization(claims: AccessClaims, organizationId: string, info: RequestInfo) {
-      const allowed = await db.transaction(async (tx) => {
-        const isMember = (await companiesOf(tx, claims.userId)).some((company) => company.id === organizationId);
-        const event = { targetType: "organization", targetId: organizationId, sessionId: claims.sessionId } as const;
-        if (isMember) {
-          await tx.update(sessions).set({ activeOrganizationId: organizationId }).where(eq(sessions.id, claims.sessionId));
-          await audit(tx, info, organizationId, claims.userId, {
-            ...event, action: "auth.organization_switched", outcome: "success",
-          });
-        } else {
-          await audit(tx, info, claims.organizationId, claims.userId, {
-            ...event, action: "auth.organization_switch_denied", outcome: "denied", severity: "warning",
-          });
+      await auditedTransaction(db, claims, info, async (tx) => {
+        const target = { targetType: "organization", targetId: organizationId };
+        if (!(await companiesOf(tx, claims.userId)).some((company) => company.id === organizationId)) {
+          throw hidden({ reason: "switch_refused", ...target });
         }
-        return isMember;
+        await tx.update(sessions).set({ activeOrganizationId: organizationId }).where(eq(sessions.id, claims.sessionId));
+        await audit(tx, info, organizationId, claims.userId, {
+          ...target, sessionId: claims.sessionId, action: "auth.organization_switched", outcome: "success",
+        });
       });
-      if (!allowed) throw notFound();
       const accessToken = await newAccessToken({ ...claims, organizationId });
       return { accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId };
     },
@@ -415,17 +356,33 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
       });
     },
 
-    /** The combined permissions of the user's roles in the token's company. */
-    async permissionsOf({ userId, organizationId }: AccessClaims): Promise<Permission[]> {
-      if (!organizationId) return [];
-      return withContext(db, { userId, organizationId }, async (tx) => {
-        const rows = await tx.selectDistinct({ key: rolePermissions.permissionKey }).from(memberships)
-          .innerJoin(membershipRoles, eq(membershipRoles.membershipId, memberships.id))
-          .innerJoin(rolePermissions, eq(rolePermissions.roleId, membershipRoles.roleId))
-          .where(and(eq(memberships.userId, userId), eq(memberships.status, "active")))
-          .orderBy(rolePermissions.permissionKey);
-        return rows.map((row) => row.key as Permission);
+    // -------------------------------------------------------------- Step-up
+
+    /**
+     * Checks the password again before a dangerous action. The result is a separate token, so
+     * someone who steals only the access token cannot use it. Shares the sign-in lockout.
+     */
+    async stepUp(claims: AccessClaims, password: string, info: RequestInfo) {
+      const [user] = await db.select().from(users).where(eq(users.id, claims.userId));
+      const attempt = await beginAttempt(db, { email: user!.email, ip: info.ip, userAgent: info.userAgent });
+      const matches = await verifyPassword(user!.passwordHash, password);
+      await db.transaction(async (tx) => {
+        await finishAttempt(tx, attempt.attemptId, matches ? null : "step_up_failed");
+        await audit(tx, info, claims.organizationId, claims.userId, {
+          action: matches ? "auth.step_up_succeeded" : "auth.step_up_failed", sessionId: claims.sessionId,
+          outcome: matches ? "success" : "failure", severity: matches ? "info" : "warning",
+          changes: matches ? {} : { locked_for_seconds: attempt.locksFor },
+        });
       });
+      if (!matches) throw new AppError(403, "wrong_password", "The password is incorrect.");
+      return { stepUpToken: await signStepUpToken(jwtKey, claims), expiresIn: STEP_UP_LIFETIME_SECONDS };
+    },
+
+    /** Good only for the same user, session and company as the access token it is sent with. */
+    async hasSteppedUp(claims: AccessClaims, stepUpToken: string): Promise<boolean> {
+      const proof = await verifyStepUpToken(jwtKey, stepUpToken);
+      return proof?.userId === claims.userId && proof.sessionId === claims.sessionId
+        && proof.organizationId === claims.organizationId;
     },
 
     async listSessions(claims: AccessClaims) {
@@ -450,9 +407,4 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
       });
     },
   };
-}
-
-function slugFor(name: string): string {
-  const base = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return `${base.replace(/-+$/, "") || "company"}-${randomBytes(4).toString("hex")}`;
 }

@@ -180,10 +180,10 @@ describe("using a token in the wrong company", () => {
     const denied = await a.browser.get(path);
     expect(denied.status).toBe(404);
     expect((await a.browser.get(`/orgs/${randomUUID()}/me/permissions`)).body).toEqual(denied.body);
-    expect((await events(a.organizationId, "auth.company_access_denied"))[0]).toMatchObject({
+    expect((await events(a.organizationId, "access.denied"))[0]).toMatchObject({
       severity: "warning", actor_user_id: a.userId, target_id: b.organizationId,
     });
-    expect(await events(b.organizationId, "auth.company_access_denied")).toEqual([]);
+    expect(await events(b.organizationId, "access.denied")).toEqual([]);
   });
 
   it("is refused even for a member of both companies until they switch", async () => {
@@ -201,13 +201,17 @@ describe("using a token in the wrong company", () => {
   it("cannot switch to a company the user does not belong to", async () => {
     const b = await signUp();
     expect((await a.browser.post("/auth/switch-organization", { organizationId: b.organizationId })).status).toBe(404);
-    expect(await events(a.organizationId, "auth.organization_switch_denied")).toHaveLength(1);
+    expect(await events(a.organizationId, "access.denied")).toHaveLength(1);
     expect((await a.browser.post("/auth/refresh")).body.organizationId).toBe(a.organizationId);
   });
 
   it("stops working the moment a member is suspended, and refresh does not bring it back", async () => {
-    await owner.query("update memberships set status = 'suspended' where user_id = $1", [a.userId]);
-    expect((await a.browser.get(`/orgs/${a.organizationId}/me/permissions`)).status).toBe(404);
+    const b = await signUp();
+    await addMember(b.organizationId, a.userId);
+    await a.browser.post("/auth/switch-organization", { organizationId: b.organizationId });
+    expect((await a.browser.get(`/orgs/${b.organizationId}/me/permissions`)).status).toBe(200);
+    await owner.query("update memberships set status = 'suspended' where user_id = $1 and organization_id = $2", [a.userId, b.organizationId]);
+    expect((await a.browser.get(`/orgs/${b.organizationId}/me/permissions`)).status).toBe(404);
     expect((await a.browser.post("/auth/refresh")).body.organizationId).toBeNull();
   });
 });

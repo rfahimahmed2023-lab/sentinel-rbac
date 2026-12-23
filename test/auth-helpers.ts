@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createAuthService } from "../src/auth/service.js";
 import { createApp } from "../src/http/app.js";
 import type { Mail } from "../src/mail.js";
+import { createOrganizationService } from "../src/orgs/service.js";
 import { db, owner } from "./helpers.js";
 
 export const ORIGIN = "https://dashboard.example";
@@ -10,11 +11,9 @@ export const jwtKey = randomBytes(32);
 
 const outbox: Mail[] = [];
 export function buildApp(minimumResponseMs: number) {
-  const auth = createAuthService({
-    db, jwtKey, appOrigin: ORIGIN, minimumResponseMs,
-    mailer: { send: async (mail) => { outbox.push(mail); } },
-  });
-  return createApp({ auth, appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")! });
+  const shared = { db, appOrigin: ORIGIN, mailer: { send: async (mail: Mail) => { outbox.push(mail); } } };
+  const auth = createAuthService({ ...shared, jwtKey, minimumResponseMs });
+  return createApp({ auth, orgs: createOrganizationService(shared), appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")! });
 }
 export const app = buildApp(0);
 
@@ -29,6 +28,7 @@ export class Browser {
   accessToken = "";
   refreshToken = "";
   organizationId = "";
+  stepUpToken = "";
   setCookie = "";
   constructor(readonly ip = randomIp(), readonly target = app) {}
 
@@ -39,6 +39,7 @@ export class Browser {
         origin: ORIGIN, "x-test-ip": this.ip, "content-type": "application/json",
         ...(this.accessToken && { authorization: `Bearer ${this.accessToken}` }),
         ...(this.refreshToken && { cookie: `sentinel_refresh=${this.refreshToken}` }),
+        ...(this.stepUpToken && { "x-step-up-token": this.stepUpToken }),
         ...headers,
       },
       ...(json !== undefined && { body: JSON.stringify(json) }),
@@ -57,6 +58,12 @@ export class Browser {
     return result;
   }
   post = (path: string, json?: unknown, headers?: Record<string, string>) => this.send("POST", path, json, headers);
+  /** Enters the password again and keeps the proof for later requests. */
+  async stepUp(password = PASSWORD) {
+    const result = await this.post("/auth/step-up", { password });
+    this.stepUpToken = result.body.stepUpToken ?? "";
+    return result;
+  }
   get = (path: string) => this.send("GET", path);
   login = (email: string, password = PASSWORD) => this.post("/auth/login", { email, password });
 }
@@ -74,6 +81,29 @@ export async function signUp(organizationName = "Acme") {
 
 export async function addMember(organizationId: string, userId: string) {
   await owner.query("insert into memberships (organization_id, user_id) values ($1, $2)", [organizationId, userId]);
+}
+
+export type SystemRole = "owner" | "admin" | "auditor" | "member";
+
+export async function roleId(organizationId: string, role: SystemRole): Promise<string> {
+  const { rows } = await owner.query(
+    "select id from roles where organization_id = $1 and system_role = $2", [organizationId, role]);
+  return rows[0].id;
+}
+
+/** Adds a signed-in member through the real invite endpoints. `by` must have stepped up. */
+export async function join(by: Browser, role: SystemRole) {
+  const { organizationId } = by;
+  const email = randomEmail();
+  const invited = await by.post(`/orgs/${organizationId}/invitations`, { email, roleId: await roleId(organizationId, role) });
+  if (invited.status !== 201) throw new Error(`invite failed: ${JSON.stringify(invited.body)}`);
+  const browser = new Browser();
+  await browser.post("/auth/invitations/register", { token: tokenFrom(mailTo(email)[0]), name: role, password: PASSWORD });
+  await browser.login(email);
+  if (browser.organizationId !== organizationId) throw new Error("joining failed");
+  const { rows } = await owner.query(
+    "select m.id, m.user_id from memberships m join users u on u.id = m.user_id where u.email = $1", [email]);
+  return { browser, email, membershipId: rows[0].id as string, userId: rows[0].user_id as string };
 }
 
 /** Audit events in one company's chain, or in the no-company chain, oldest first. */

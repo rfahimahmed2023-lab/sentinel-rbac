@@ -114,3 +114,17 @@ export async function revokeAllSessions(tx: Transaction, userId: string, reason:
     .set({ revokedAt: new Date(), revokedReason: reason })
     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
 }
+
+/** The kill-switch: ends every session the user has open in one company, on every device. */
+export async function revokeCompanySessions(
+  tx: Transaction, userId: string, organizationId: string, reason: string,
+): Promise<number> {
+  const revoked = await tx
+    .update(sessions)
+    .set({ revokedAt: new Date(), revokedReason: reason })
+    .where(and(
+      eq(sessions.userId, userId), eq(sessions.activeOrganizationId, organizationId), isNull(sessions.revokedAt),
+    ))
+    .returning({ id: sessions.id });
+  return revoked.length;
+}

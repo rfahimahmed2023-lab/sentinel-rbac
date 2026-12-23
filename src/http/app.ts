@@ -5,45 +5,47 @@ import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import type { AccessClaims } from "../auth/access-token.js";
-import { AppError, notFound, notSignedIn } from "../auth/errors.js";
-import type { AuthService, RequestInfo, SignedIn } from "../auth/service.js";
+import { AccessDenied, AppError, forbidden, notFound, notSignedIn } from "../auth/errors.js";
+import type { AuthService, SignedIn } from "../auth/service.js";
 import { SESSION_LIFETIME_MS } from "../auth/sessions.js";
+import type { RequestInfo } from "../auth/trail.js";
+import type { Member } from "../orgs/access.js";
+import type { CompanyClaims, OrganizationService } from "../orgs/service.js";
+import { type CompanyRoute, companyRoutes } from "./company-routes.js";
+import { anyPassword, body, email, newPassword, shortText, token } from "./input.js";
 
-export type AppEnv = { Variables: { info: RequestInfo; claims: AccessClaims } };
-
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
-/**
- * NIST SP 800-63B-4: at least 15 characters when there is no second factor, and no rules about
- * character types. The upper limit bounds the work one request can cause.
- */
-const newPassword = z.string().min(15, "Use at least 15 characters").max(128);
-const anyPassword = z.string().min(1).max(128);
-const token = z.string().min(1).max(128);
-const shortText = z.string().trim().min(1).max(100).regex(/^\P{Cc}*$/u, "Control characters are not allowed");
-
-const schemas = {
-  register: z.object({ email, name: shortText, password: newPassword, organizationName: shortText }),
-  login: z.object({ email, password: anyPassword }),
-  verifyEmail: z.object({ token, password: anyPassword }),
-  forgot: z.object({ email }),
-  reset: z.object({ token, password: newPassword }),
-  switchOrganization: z.object({ organizationId: z.uuid() }),
+export type AppEnv = {
+  Variables: {
+    info: RequestInfo;
+    /** Set once the access token has been checked. */
+    claims: AccessClaims;
+    /** Set by guard(), for company routes only. */
+    company: CompanyClaims;
+    member: Member;
+  };
 };
 
-async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
-  const result = schema.safeParse(await c.req.json().catch(() => undefined));
-  if (result.success) return result.data;
-  const issue = result.error.issues[0]!;
-  throw new AppError(400, "invalid_request", [issue.path.join("."), issue.message].filter(Boolean).join(": "));
-}
+const schemas = {
+  register: z.strictObject({ email, name: shortText, password: newPassword, organizationName: shortText }),
+  login: z.strictObject({ email, password: anyPassword }),
+  verifyEmail: z.strictObject({ token, password: anyPassword }),
+  forgot: z.strictObject({ email }),
+  reset: z.strictObject({ token, password: newPassword }),
+  switchOrganization: z.strictObject({ organizationId: z.uuid() }),
+  stepUp: z.strictObject({ password: anyPassword }),
+  acceptInvitation: z.strictObject({ token }),
+  joinFromInvitation: z.strictObject({ token, name: shortText, password: newPassword }),
+  createCompany: z.strictObject({ name: shortText }),
+};
 
 export interface AppOptions {
   auth: AuthService;
+  orgs: OrganizationService;
   appOrigin: string;
   clientIp: (c: Context) => string;
 }
 
-export function createApp({ auth, appOrigin, clientIp }: AppOptions) {
+export function createApp({ auth, orgs, appOrigin, clientIp }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Any request with a side effect must come from the dashboard's own pages. Together with
@@ -63,11 +65,30 @@ export function createApp({ auth, appOrigin, clientIp }: AppOptions) {
     await next();
   };
 
-  const inCompany: MiddlewareHandler<AppEnv> = async (c, next) => {
-    const organizationId = z.uuid().safeParse(c.req.param("orgId"));
-    if (!organizationId.success) throw notFound();
-    await auth.authorizeCompany(c.var.claims, organizationId.data.toLowerCase(), c.var.info);
-    await next();
+  /**
+   * The only way into a company route. In order: the token must be for this company and the user an
+   * active member (404), the member must hold the route's permission (403), and dangerous routes
+   * need a fresh password check (403). Only then does the handler run or read the request body.
+   */
+  const guard = (route: CompanyRoute) => async (c: Context<AppEnv>) => {
+    const { claims, info } = c.var;
+    const parsed = z.uuid().safeParse(c.req.param("orgId"));
+    if (!parsed.success) throw notFound();
+    const organizationId = parsed.data.toLowerCase();
+    const member = await auth.authorizeCompany(claims, organizationId, info);
+
+    const at = { method: route.method, path: route.path };
+    if (route.permission !== "any member" && !member.permissions.has(route.permission)) {
+      return auth.deny(claims, info, forbidden({ reason: "missing_permission", permission: route.permission, ...at }));
+    }
+    if (route.stepUp && !(await auth.hasSteppedUp(claims, c.req.header("x-step-up-token") ?? ""))) {
+      return auth.deny(claims, info, new AccessDenied(403, "step_up_required", "Enter your password again to continue.", {
+        reason: "step_up_required", ...at,
+      }));
+    }
+    c.set("company", { ...claims, organizationId });
+    c.set("member", member);
+    return route.handle(c);
   };
 
   const cookie = {
@@ -81,7 +102,7 @@ export function createApp({ auth, appOrigin, clientIp }: AppOptions) {
   }
 
   app.use(secureHeaders());
-  app.use(cors({ origin: appOrigin, credentials: true, maxAge: 600 }));
+  app.use(cors({ origin: appOrigin, credentials: true, maxAge: 600, exposeHeaders: ["Retry-After", "X-Request-Id"] }));
   app.use(bodyLimit({ maxSize: 64 * 1024 }));
   app.use(async (c, next) => {
     c.set("info", {
@@ -136,6 +157,14 @@ export function createApp({ auth, appOrigin, clientIp }: AppOptions) {
       const { organizationId } = await body(c, schemas.switchOrganization);
       return c.json(await auth.switchOrganization(c.var.claims, organizationId.toLowerCase(), c.var.info));
     })
+    .post("/step-up", signedIn, async (c) =>
+      c.json(await auth.stepUp(c.var.claims, (await body(c, schemas.stepUp)).password, c.var.info)))
+    .post("/invitations/accept", signedIn, async (c) => {
+      const { token } = await body(c, schemas.acceptInvitation);
+      return c.json(await orgs.acceptInvitation(c.var.claims, token, c.var.info));
+    })
+    .post("/invitations/register", async (c) =>
+      c.json(await orgs.registerFromInvitation(await body(c, schemas.joinFromInvitation), c.var.info), 201))
     .get("/sessions", signedIn, async (c) => c.json({ sessions: await auth.listSessions(c.var.claims) }))
     .delete("/sessions/:id", signedIn, async (c) => {
       const id = z.uuid().safeParse(c.req.param("id"));
@@ -144,11 +173,12 @@ export function createApp({ auth, appOrigin, clientIp }: AppOptions) {
       return c.body(null, 204);
     });
 
-  // Every company route goes under here, so none can skip the company check.
-  const companyRoutes = new Hono<AppEnv>()
-    .use(signedIn)
-    .use(inCompany)
-    .get("/me/permissions", async (c) => c.json({ permissions: await auth.permissionsOf(c.var.claims) }));
+  const orgRoutes = new Hono<AppEnv>().use(signedIn);
+  orgRoutes.post("/", async (c) =>
+    c.json(await orgs.create(c.var.claims, (await body(c, schemas.createCompany)).name, c.var.info), 201));
+  for (const route of companyRoutes(orgs)) {
+    orgRoutes.on(route.method, `/:orgId${route.path === "/" ? "" : route.path}`, guard(route));
+  }
 
-  return app.route("/v1/auth", authRoutes).route("/v1/orgs/:orgId", companyRoutes);
+  return app.route("/v1/auth", authRoutes).route("/v1/orgs", orgRoutes);
 }
