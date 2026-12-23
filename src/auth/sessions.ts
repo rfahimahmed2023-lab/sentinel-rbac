@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Transaction } from "../db/client.js";
 import { refreshTokens, sessions, users } from "../db/schema/index.js";
 
@@ -107,12 +107,12 @@ export async function revokeSession(tx: Transaction, sessionId: string, reason: 
   return revoked.length > 0;
 }
 
-/** Use after a password reset or when a user is disabled. */
-export async function revokeAllSessions(tx: Transaction, userId: string, reason: string): Promise<void> {
+/** Use after a password change or when a user is disabled. `except` keeps one session open. */
+export async function revokeAllSessions(tx: Transaction, userId: string, reason: string, except?: string): Promise<void> {
   await tx
     .update(sessions)
     .set({ revokedAt: new Date(), revokedReason: reason })
-    .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
+    .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt), except ? ne(sessions.id, except) : undefined));
 }
 
 /** The kill-switch: ends every session the user has open in one company, on every device. */

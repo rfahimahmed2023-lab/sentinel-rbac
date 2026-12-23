@@ -11,7 +11,8 @@ import {
   verifyAccessToken, verifyStepUpToken,
 } from "./access-token.js";
 import { type AccessDenied, AppError, hidden, invalidCredentials, invalidLink, notFound, notSignedIn } from "./errors.js";
-import { hashPassword, verifyPassword } from "./password.js";
+import type { LeakCheck } from "./leaked-passwords.js";
+import { hashNewPassword, verifyPassword } from "./password.js";
 import { findSession, hashToken, revokeAllSessions, revokeSession, rotateRefreshToken, startSession } from "./sessions.js";
 import { beginAttempt, finishAttempt, limitRate, limitRateByIp } from "./throttle.js";
 import { audit, auditedTransaction, auditEverywhere, companiesOf, recordDenial, type RequestInfo } from "./trail.js";
@@ -33,6 +34,7 @@ export interface AuthDependencies {
   jwtKey: Uint8Array;
   mailer: Mailer;
   appOrigin: string;
+  isLeaked: LeakCheck;
   /**
    * Shortest time a public form takes to answer. It hides the few milliseconds of extra database
    * work done when an account exists. Keep it above the usual working time.
@@ -42,7 +44,7 @@ export interface AuthDependencies {
 
 export type AuthService = ReturnType<typeof createAuthService>;
 
-export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumResponseMs = 400 }: AuthDependencies) {
+export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, minimumResponseMs = 400 }: AuthDependencies) {
   const { send, link } = createOutbox(mailer, appOrigin);
 
   // ---------------------------------------------------------------- Helpers
@@ -80,6 +82,33 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
       subject: "Confirm your email address",
       text: `Open this link and enter your password to finish signing up:\n${link("verify-email", token)}\n\nIt works for 24 hours. If you did not sign up, ignore this email.`,
     });
+  }
+
+  const sendPasswordChanged = (to: string) => send({
+    to,
+    subject: "Your password was changed",
+    text: `Your password was changed and your other devices were signed out. If this was not you, reset it now:\n${appOrigin}/forgot-password`,
+  });
+
+  /** Checks the password of someone already signed in, with the same limits as signing in. */
+  async function confirmPassword(
+    claims: AccessClaims, password: string, info: RequestInfo, failedAction: string, succeededAction?: string,
+  ) {
+    const [user] = await db.select().from(users).where(eq(users.id, claims.userId));
+    const attempt = await beginAttempt(db, { email: user!.email, ip: info.ip, userAgent: info.userAgent });
+    const matches = await verifyPassword(user!.passwordHash, password);
+    await db.transaction(async (tx) => {
+      await finishAttempt(tx, attempt.attemptId, matches ? null : "wrong_password");
+      const action = matches ? succeededAction : failedAction;
+      if (!action) return;
+      await audit(tx, info, claims.organizationId, claims.userId, {
+        action, sessionId: claims.sessionId,
+        outcome: matches ? "success" : "failure", severity: matches ? "info" : "warning",
+        changes: matches ? {} : { locked_for_seconds: attempt.locksFor },
+      });
+    });
+    if (!matches) throw new AppError(403, "wrong_password", "The password is incorrect.");
+    return user!;
   }
 
   const newAccessToken = (claims: AccessClaims) => signAccessToken(jwtKey, claims);
@@ -160,7 +189,8 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
     ): Promise<void> => evenTiming(async () => {
       await limitRateByIp(db, "register", info.ip, 10, HOUR);
       await limitRate(db, `register:${input.email}`, 5, HOUR);
-      const passwordHash = await hashPassword(input.password);
+      // Before looking up the email, so the answer says nothing about it.
+      const { passwordHash, leakCheck } = await hashNewPassword(input.password, isLeaked);
       const sendMail = await db.transaction(async (tx) => {
         const [user] = await tx.insert(users)
           .values({ email: input.email, name: input.name, passwordHash })
@@ -179,6 +209,7 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
         const { id: organizationId } = await createCompany(tx, user.id, input.organizationName);
         await audit(tx, info, organizationId, user.id, {
           action: "auth.registered", outcome: "success", targetType: "organization", targetId: organizationId,
+          changes: { leak_check: leakCheck },
         });
         return mail;
       });
@@ -229,7 +260,8 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
       const usable = usableLink(input.token, "password_reset");
       const [candidate] = await db.select({ id: userTokens.id }).from(userTokens).where(usable);
       if (!candidate) throw invalidLink();
-      const passwordHash = await hashPassword(input.password);
+      // A leaked password does not use up the link.
+      const { passwordHash, leakCheck } = await hashNewPassword(input.password, isLeaked);
       const email = await db.transaction(async (tx) => {
         const [used] = await tx.update(userTokens).set({ usedAt: new Date() }).where(usable).returning();
         if (!used) throw invalidLink();
@@ -242,14 +274,27 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
         await revokeAllSessions(tx, used.userId, "password_reset");
         await auditEverywhere(tx, info, used.userId, used.userId, {
           action: "auth.password_reset", outcome: "success", severity: "warning",
+          changes: { leak_check: leakCheck },
         });
         return before!.email;
       });
-      send({
-        to: email,
-        subject: "Your password was changed",
-        text: `Your password was changed and every device was signed out. If this was not you, reset it now:\n${appOrigin}/forgot-password`,
+      sendPasswordChanged(email);
+    },
+
+    /** For someone signed in. Signs out every other device. Shares the sign-in lockout. */
+    async changePassword(claims: AccessClaims, input: { currentPassword: string; newPassword: string }, info: RequestInfo) {
+      const user = await confirmPassword(claims, input.currentPassword, info, "auth.password_change_failed");
+      const { passwordHash, leakCheck } = await hashNewPassword(input.newPassword, isLeaked);
+      await db.transaction(async (tx) => {
+        await tx.update(users).set({ passwordHash, passwordChangedAt: new Date() }).where(eq(users.id, user.id));
+        await cancelLinks(tx, user.id, "password_reset");
+        await revokeAllSessions(tx, user.id, "password_changed", claims.sessionId);
+        await auditEverywhere(tx, info, user.id, user.id, {
+          action: "auth.password_changed", outcome: "success", severity: "warning", sessionId: claims.sessionId,
+          changes: { leak_check: leakCheck },
+        });
       });
+      sendPasswordChanged(user.email);
     },
 
     // -------------------------------------------------------------- Sessions
@@ -363,18 +408,7 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, minimumRespon
      * someone who steals only the access token cannot use it. Shares the sign-in lockout.
      */
     async stepUp(claims: AccessClaims, password: string, info: RequestInfo) {
-      const [user] = await db.select().from(users).where(eq(users.id, claims.userId));
-      const attempt = await beginAttempt(db, { email: user!.email, ip: info.ip, userAgent: info.userAgent });
-      const matches = await verifyPassword(user!.passwordHash, password);
-      await db.transaction(async (tx) => {
-        await finishAttempt(tx, attempt.attemptId, matches ? null : "step_up_failed");
-        await audit(tx, info, claims.organizationId, claims.userId, {
-          action: matches ? "auth.step_up_succeeded" : "auth.step_up_failed", sessionId: claims.sessionId,
-          outcome: matches ? "success" : "failure", severity: matches ? "info" : "warning",
-          changes: matches ? {} : { locked_for_seconds: attempt.locksFor },
-        });
-      });
-      if (!matches) throw new AppError(403, "wrong_password", "The password is incorrect.");
+      await confirmPassword(claims, password, info, "auth.step_up_failed", "auth.step_up_succeeded");
       return { stepUpToken: await signStepUpToken(jwtKey, claims), expiresIn: STEP_UP_LIFETIME_SECONDS };
     },
 

@@ -20,7 +20,17 @@ function validated<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
 }
 
 export const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> =>
-  validated(schema, await c.req.json().catch(() => undefined));
+{
+  // A form on another site can send text, but not JSON, without asking the browser first.
+  if (!/^application\/json(;|$)/i.test(c.req.header("content-type") ?? "")) {
+    throw new AppError(415, "json_required", "Send the body as application/json.");
+  }
+  const input: unknown = await c.req.json().catch((error: unknown) => {
+    if (error instanceof AppError) throw error; // The body is too large.
+    return undefined;
+  });
+  return validated(schema, input);
+};
 /** A parameter sent twice stays a list and fails validation, so nobody can hide a second value behind the first. */
 export const query = <T extends z.ZodType>(c: Context, schema: T): z.infer<T> =>
   validated(schema, Object.fromEntries(

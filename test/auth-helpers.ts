@@ -1,7 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as joinPath } from "node:path";
+import { sql } from "drizzle-orm";
+import { createFileAnchorStore } from "../src/anchor/file-store.js";
+import { createAnchorService } from "../src/anchor/service.js";
 import { createAuditService } from "../src/audit/service.js";
 import { createAuthService } from "../src/auth/service.js";
-import { createApp } from "../src/http/app.js";
+import { type AppOptions, createApp } from "../src/http/app.js";
 import type { Mail } from "../src/mail.js";
 import { createOrganizationService } from "../src/orgs/service.js";
 import { db, owner } from "./helpers.js";
@@ -10,13 +16,25 @@ export const ORIGIN = "https://dashboard.example";
 export const PASSWORD = "correct horse battery staple";
 export const jwtKey = randomBytes(32);
 
+export const anchorKey = randomBytes(32);
+export const anchorFile = joinPath(mkdtempSync(joinPath(tmpdir(), "sentinel-")), "anchors.log");
+export const anchorStore = createFileAnchorStore({ path: anchorFile, key: anchorKey });
+export const anchors = createAnchorService({ db, store: anchorStore, key: anchorKey });
+
+/** Stands in for Have I Been Pwned, so tests need no network. */
+export const LEAKED_PASSWORD = "leaked password, long enough";
+export const isLeaked = async (password: string) => (password === LEAKED_PASSWORD ? "leaked" as const : "clear" as const);
+
 const outbox: Mail[] = [];
-export function buildApp(minimumResponseMs: number) {
-  const shared = { db, appOrigin: ORIGIN, mailer: { send: async (mail: Mail) => { outbox.push(mail); } } };
+export function buildApp(minimumResponseMs: number, changes: Partial<AppOptions> = {}) {
+  const shared = { db, isLeaked, appOrigin: ORIGIN, mailer: { send: async (mail: Mail) => { outbox.push(mail); } } };
   const auth = createAuthService({ ...shared, jwtKey, minimumResponseMs });
   const orgs = createOrganizationService(shared);
-  const audit = createAuditService({ db });
-  return createApp({ auth, orgs, audit, appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")! });
+  const audit = createAuditService({ db, anchors });
+  return createApp({
+    auth, orgs, audit, appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")!,
+    ping: () => db.execute(sql`select 1`), ...changes,
+  });
 }
 export const app = buildApp(0);
 
@@ -41,7 +59,7 @@ export class Browser {
       headers: {
         origin: ORIGIN, "x-test-ip": this.ip, "content-type": "application/json",
         ...(this.accessToken && { authorization: `Bearer ${this.accessToken}` }),
-        ...(this.refreshToken && { cookie: `sentinel_refresh=${this.refreshToken}` }),
+        ...(this.refreshToken && { cookie: `__Secure-sentinel_refresh=${this.refreshToken}` }),
         ...(this.stepUpToken && { "x-step-up-token": this.stepUpToken }),
         ...headers,
       },

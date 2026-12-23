@@ -1,31 +1,42 @@
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { sql } from "drizzle-orm";
+import { createAnchorService } from "./anchor/service.js";
 import { createAuditService } from "./audit/service.js";
+import { createLeakCheck } from "./auth/leaked-passwords.js";
 import { createAuthService } from "./auth/service.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
 import { createApp } from "./http/app.js";
 import { clientIp } from "./http/client-ip.js";
-import { consoleMailer } from "./mail.js";
+import { startJobs } from "./jobs.js";
 import { createOrganizationService } from "./orgs/service.js";
+import { anchorStoreFor, mailerFor } from "./wiring.js";
 
 const config = loadConfig();
-if (config.NODE_ENV === "production") {
-  throw new Error("Connect a real email service in src/server.ts first. The console mailer prints sign-in links.");
-}
-
 const { db, close } = await connect(config.DATABASE_URL);
-const shared = { db, mailer: consoleMailer, appOrigin: config.APP_ORIGIN };
+const shared = { db, mailer: mailerFor(config), appOrigin: config.APP_ORIGIN, isLeaked: createLeakCheck() };
+const anchors = createAnchorService({ db, store: anchorStoreFor(config), key: config.ANCHOR_SECRET });
 const app = createApp({
   auth: createAuthService({ ...shared, jwtKey: config.JWT_SECRET }),
   orgs: createOrganizationService(shared),
-  audit: createAuditService({ db }),
+  audit: createAuditService({ db, anchors }),
   appOrigin: config.APP_ORIGIN,
   clientIp: (c) =>
     clientIp(getConnInfo(c).remote.address ?? "0.0.0.0", c.req.header("x-forwarded-for"), config.TRUSTED_PROXIES),
+  ping: () => db.execute(sql`select 1`),
 });
 
-const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => console.log(`API on http://localhost:${port}`));
+const server = serve({
+  fetch: app.fetch, port: config.PORT,
+  // Drops clients that send a request very slowly to keep a connection busy.
+  serverOptions: { headersTimeout: 10_000, requestTimeout: 30_000 },
+}, ({ port }) => console.log(`API on http://localhost:${port}`));
+const stopJobs = startJobs({ db, anchors, anchorMinutes: config.ANCHOR_INTERVAL_MINUTES });
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => server.close(() => void close()));
+  process.once(signal, () => {
+    stopJobs();
+    server.close(() => void close());
+  });
 }

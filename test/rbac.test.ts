@@ -8,7 +8,7 @@ import { outranks } from "../src/orgs/access.js";
 import { createOrganizationService } from "../src/orgs/service.js";
 import type { Permission } from "../src/db/permissions.js";
 import {
-  addMember, app, Browser, events, join, jwtKey, mailTo, ORIGIN, passTime, PASSWORD, randomEmail, roleId, signUp,
+  addMember, app, Browser, events, isLeaked, join, jwtKey, mailTo, ORIGIN, passTime, PASSWORD, randomEmail, roleId, signUp,
   type SystemRole, tokenFrom,
 } from "./auth-helpers.js";
 import { closeAll, db, owner } from "./helpers.js";
@@ -66,9 +66,10 @@ const MATRIX: Record<string, SystemRole[]> = {
   "DELETE /invitations/:id": ["owner", "admin"],
   "GET /audit-events": ["owner", "admin", "auditor"],
   "POST /audit-events/verify": ["owner", "admin", "auditor"],
+  "POST /audit-events/anchor": ["owner", "admin", "auditor"],
   "POST /audit-events/export": ["owner", "admin", "auditor"],
 };
-const STEP_UP = ["POST /transfer-ownership", "PUT /members/:id/roles", "PATCH /members/:id", "DELETE /members/:id", "POST /invitations"];
+const STEP_UP = ["POST /transfer-ownership", "PUT /members/:id/roles", "PATCH /members/:id", "DELETE /members/:id", "POST /invitations", "POST /audit-events/export"];
 
 const calls = Object.keys(MATRIX).map((key) => {
   const [method, path] = key.split(" ") as [string, string];
@@ -91,6 +92,7 @@ describe("deny by default", () => {
     const open = [
       "register", "verify-email", "login", "password/forgot", "password/reset", "refresh", "logout", "invitations/register",
     ].map((path) => `POST /v1/auth/${path}`);
+    open.push("GET /health");
     const routes = app.routes.filter((r) => r.method !== "ALL");
     expect(routes.length).toBeGreaterThan(25);
     for (const { method, path } of routes) {
@@ -242,7 +244,7 @@ describe("raising one's own or others' power", () => {
   });
 
   it("checks rights again inside the change, not only in the route guard", async () => {
-    const orgs = createOrganizationService({ db, appOrigin: ORIGIN, mailer: { send: async () => {} } });
+    const orgs = createOrganizationService({ db, isLeaked, appOrigin: ORIGIN, mailer: { send: async () => {} } });
     const claims = { userId: c.member.userId, sessionId: randomUUID(), organizationId: c.id };
     const info = { ip: "10.0.0.1", userAgent: null, requestId: "test" };
     // Without any role the target ranks below everyone, so only the permission check can refuse.

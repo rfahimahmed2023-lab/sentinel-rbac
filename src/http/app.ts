@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -33,21 +34,28 @@ const schemas = {
   forgot: z.strictObject({ email }),
   reset: z.strictObject({ token, password: newPassword }),
   switchOrganization: z.strictObject({ organizationId: z.uuid() }),
+  changePassword: z.strictObject({ currentPassword: anyPassword, newPassword }),
   stepUp: z.strictObject({ password: anyPassword }),
   acceptInvitation: z.strictObject({ token }),
   joinFromInvitation: z.strictObject({ token, name: shortText, password: newPassword }),
   createCompany: z.strictObject({ name: shortText }),
 };
 
+/** The largest real request is under 2 KB. */
+const MAX_BODY_BYTES = 16 * 1024;
+const PING_TIMEOUT_MS = 2000;
+
 export interface AppOptions {
   auth: AuthService;
   orgs: OrganizationService;
   audit: AuditService;
+  /** Fails when the database cannot be reached. */
+  ping: () => Promise<unknown>;
   appOrigin: string;
   clientIp: (c: Context) => string;
 }
 
-export function createApp({ auth, orgs, audit, appOrigin, clientIp }: AppOptions) {
+export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Any request with a side effect must come from the dashboard's own pages. Together with
@@ -93,9 +101,11 @@ export function createApp({ auth, orgs, audit, appOrigin, clientIp }: AppOptions
     return route.handle(c);
   };
 
+  const https = appOrigin.startsWith("https://");
   const cookie = {
-    name: "sentinel_refresh",
-    options: { httpOnly: true, secure: appOrigin.startsWith("https://"), sameSite: "Strict", path: "/v1/auth" },
+    // Browsers accept the prefix only on a Secure cookie set over https, so nobody can plant one over http.
+    name: https ? "__Secure-sentinel_refresh" : "sentinel_refresh",
+    options: { httpOnly: true, secure: https, sameSite: "Strict", path: "/v1/auth" },
   } as const;
 
   function sendTokens(c: Context, { refreshToken, ...visible }: SignedIn) {
@@ -103,18 +113,30 @@ export function createApp({ auth, orgs, audit, appOrigin, clientIp }: AppOptions
     return c.json(visible);
   }
 
-  app.use(secureHeaders());
+  // This API returns data, never pages, so a browser may do nothing with an answer but read it.
+  app.use(secureHeaders({
+    contentSecurityPolicy: { defaultSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"], frameAncestors: ["'none'"] },
+    strictTransportSecurity: https && "max-age=63072000; includeSubDomains",
+    xFrameOptions: "DENY",
+    referrerPolicy: "no-referrer",
+    permissionsPolicy: { camera: false, microphone: false, geolocation: false, payment: false },
+  }));
   app.use(cors({
-    origin: appOrigin, credentials: true, maxAge: 600,
+    origin: (origin) => (origin === appOrigin ? origin : null), credentials: true, maxAge: 600,
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allowHeaders: ["Authorization", "Content-Type", "X-Step-Up-Token"],
     exposeHeaders: ["Retry-After", "X-Request-Id", "Content-Disposition", "X-Event-Count"],
   }));
-  app.use(bodyLimit({ maxSize: 64 * 1024 }));
+  app.use(bodyLimit({
+    maxSize: MAX_BODY_BYTES,
+    onError: () => { throw new AppError(413, "too_large", "The request is too large."); },
+  }));
   app.use(async (c, next) => {
+    c.header("Cache-Control", "no-store");
     c.set("info", {
       ip: clientIp(c), userAgent: c.req.header("user-agent")?.slice(0, 500) ?? null, requestId: crypto.randomUUID(),
     });
     c.header("X-Request-Id", c.var.info.requestId);
-    c.header("Cache-Control", "no-store");
     await next();
   });
   app.use(fromDashboard);
@@ -127,6 +149,12 @@ export function createApp({ auth, orgs, audit, appOrigin, clientIp }: AppOptions
     }
     console.error(`Request ${c.var.info?.requestId} failed:`, error);
     return c.json({ error: { code: "internal", message: "Something went wrong." } }, 500);
+  });
+
+  /** For load balancers. Says only whether the service works, never why not. */
+  app.get("/health", async (c) => {
+    const ok = await Promise.race([ping().then(() => true, () => false), sleep(PING_TIMEOUT_MS, false, { ref: false })]);
+    return c.json({ status: ok ? "ok" : "unavailable" }, ok ? 200 : 503);
   });
 
   const checkEmail = { message: "Check your email to continue." };
@@ -161,6 +189,10 @@ export function createApp({ auth, orgs, audit, appOrigin, clientIp }: AppOptions
     .post("/switch-organization", signedIn, async (c) => {
       const { organizationId } = await body(c, schemas.switchOrganization);
       return c.json(await auth.switchOrganization(c.var.claims, organizationId.toLowerCase(), c.var.info));
+    })
+    .post("/password/change", signedIn, async (c) => {
+      await auth.changePassword(c.var.claims, await body(c, schemas.changePassword), c.var.info);
+      return c.body(null, 204);
     })
     .post("/step-up", signedIn, async (c) =>
       c.json(await auth.stepUp(c.var.claims, (await body(c, schemas.stepUp)).password, c.var.info)))

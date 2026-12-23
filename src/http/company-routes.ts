@@ -119,10 +119,12 @@ export function companyRoutes(orgs: OrganizationService, audit: AuditService): C
         const { limit, cursor, ...filters } = query(c, schemas.auditPage);
         return c.json(await audit.list(c.var.company, filters, { limit, cursor }));
       } },
-    // These two write to the log themselves, so they are POST: a link or a prefetch cannot trigger them.
+    // These write to the log themselves, so they are POST: a link or a prefetch cannot trigger them.
     { method: "POST", path: "/audit-events/verify", permission: "audit.read",
       handle: async (c) => c.json(await audit.verify(c.var.company, c.var.info)) },
-    { method: "POST", path: "/audit-events/export", permission: "audit.export",
+    { method: "POST", path: "/audit-events/anchor", permission: "audit.read",
+      handle: async (c) => c.json(await audit.anchor(c.var.company, c.var.info)) },
+    { method: "POST", path: "/audit-events/export", permission: "audit.export", stepUp: true,
       handle: async (c) => {
         const { format, ...filters } = await body(c, schemas.auditExport);
         const file = exportFile(format, await audit.startExport(c.var.company, filters, format, c.var.info));

@@ -1,8 +1,8 @@
 # sentinel-rbac
 
 The backend for a multi-company RBAC dashboard with a tamper-evident audit log. Built so far: the database
-foundation (module 1), authentication (module 2), roles, members and invitations (module 3), and audit log search,
-verification and export (module 4). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
+foundation (module 1), authentication (module 2), roles, members and invitations (module 3), audit log search,
+verification and export (module 4), and hardening with an external audit anchor (module 5). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
 
 ## Run it
 
@@ -10,7 +10,7 @@ Needs Node 22.12 or later and Docker.
 
 ```sh
 npm install
-cp .env.example .env   # then set JWT_SECRET: openssl rand -base64 32
+cp .env.example .env   # then set JWT_SECRET and ANCHOR_SECRET, each from: openssl rand -base64 32
 npm run db:up        # PostgreSQL 18 with the two roles
 npm run db:migrate
 npm test             # uses a scratch database, never your data
@@ -36,12 +36,19 @@ npm run dev          # API on http://localhost:3000, emails printed in the termi
 | `drizzle/0007_audit_verifier.sql` | The hash chain check |
 | `src/audit/service.ts` | Audit log search, verification and export, with their limits |
 | `src/audit/export.ts` | JSON and CSV files, and the protection against spreadsheet formulas |
+| `src/anchor/` | External copies of the audit head: signing, the check, and the file, S3 and webhook stores |
+| `drizzle/0008_hardening.sql` | Functions for the anchor and clean-up jobs |
+| `src/auth/leaked-passwords.ts` | The Have I Been Pwned lookup |
+| `src/mail.ts`, `src/mail/` | Email interface with console, SMTP and Resend transports |
+| `src/jobs.ts`, `src/run-job.ts` | Scheduled anchoring and clean-up, in the server or from cron |
+| `src/config.ts`, `src/wiring.ts` | Checks the settings, then picks the outside services they name |
 | `src/orgs/access.ts` | `outranks()`: the one rule for who may act on whom |
 | `src/orgs/service.ts` | Companies, members, role changes, invitations |
 | `src/http/company-routes.ts` | Every company route with the permission it needs |
 | `src/http/app.ts` | Auth routes, middleware and the guard on company routes |
 | `test/attacks.test.ts` | Replay, guessing, account discovery, cross-company and forged-token tests |
 | `test/rbac.test.ts` | Permission matrix, escalation, last Owner, step-up, kill-switch and invitation tests |
+| `test/anchor.test.ts`, `test/hardening.test.ts` | Database rewrite, anchor stores, leaked passwords, headers, CORS, CSRF, clean-up, email |
 | `test/audit.test.ts`, `test/audit-api.test.ts` | Tampering, audit access, search, export and CSV formula tests |
 
 To change the schema, edit `src/db/schema/`, run `npx drizzle-kit generate --name what_changed`, review the
@@ -65,6 +72,7 @@ All under `/v1/auth`. Every request except `GET` must carry the dashboard's `Ori
 | `GET /sessions`, `DELETE /sessions/{id}` | Access token | List and end own devices |
 | `POST /password/forgot`, `POST /password/reset` | | Reset by email |
 
+| `POST /password/change` | Access token and current password | Changes it and signs out other devices |
 | `POST /step-up` | Access token and password | Step-up token, valid for 5 minutes |
 | `POST /invitations/accept` | Access token and link token | Joins the company with an existing account |
 | `POST /invitations/register` | Link token | Creates an account and joins. Then sign in |
@@ -91,7 +99,8 @@ All under `/v1/orgs/{orgId}`. "Password" means the request also needs a step-up 
 | `DELETE /invitations/{id}` | yes | yes | | | |
 | `GET /audit-events` | yes | yes | yes | | |
 | `POST /audit-events/verify` | yes | yes | yes | | |
-| `POST /audit-events/export` | yes | yes | yes | | |
+| `POST /audit-events/anchor` | yes | yes | yes | | |
+| `POST /audit-events/export` | yes | yes | yes | | yes |
 
 An Admin can only act on people, and hand out roles, that rank below Admin. `{id}` is the membership id from
 `GET /members`, not the user id.
@@ -110,11 +119,11 @@ An Admin can only act on people, and hand out roles, that rank below Admin. `{id
 
 `POST /audit-events/export` takes the same filters in a JSON body, plus `"format": "json"` or `"csv"`.
 
-`POST /audit-events/verify` recomputes the whole chain and returns one of:
+`POST /audit-events/verify` recomputes the whole chain, compares it with the external anchor and returns one of:
 
 ```json
-{ "valid": true, "verifiedCount": 128, "headHash": "..." }
-{ "valid": false, "brokenAtSequence": 42, "reason": "content_changed", "expectedHash": "...", "actualHash": "..." }
+{ "valid": true, "verifiedCount": 128, "headHash": "...", "anchor": { "status": "matched", "sequence": 120, "anchoredAt": "..." } }
+{ "valid": false, "brokenAtSequence": 42, "reason": "content_changed", "expectedHash": "...", "actualHash": "...", "anchor": { ... } }
 ```
 
 | `reason` | Meaning |
@@ -122,6 +131,36 @@ An Admin can only act on people, and hand out roles, that rank below Admin. `{id
 | `content_changed` | The event was edited, even if the attacker recomputed its own hash |
 | `event_missing` | The event was deleted. `actualHash` is null. `expectedHash` is null if the event after it is gone too |
 | `unexpected_event` | An event is there that the chain never recorded |
+| `anchor_mismatch` | The chain looks fine but is not the one that was anchored. The change is at `brokenAtSequence` or earlier |
+| `anchor_untrusted` | The anchor store was tampered with. `brokenAtSequence` is null |
+
+| `anchor.status` | Meaning |
+| --- | --- |
+| `matched` | Everything up to `sequence` is what was anchored. Only this rules out a rewritten database |
+| `none`, `unavailable` | Not anchored yet, or the store cannot be reached. `valid` then covers the chain alone, so show this to the user |
+| `mismatch`, `untrusted` | See the reasons above |
+
+`POST /audit-events/anchor` anchors the newest event now and returns `{ sequence, headHash, anchoredAt }`.
+
+## Going to production
+
+With `NODE_ENV=production` the server refuses to start with development settings.
+
+| Setting | Development | Production |
+| --- | --- | --- |
+| `APP_ORIGIN` | `http://localhost:5173` | Must be `https` |
+| `ANCHOR_STORE` | `file` | `s3` or `webhook` |
+| `MAIL_TRANSPORT` | `console` | `smtp` or `resend` |
+
+- Keep `ANCHOR_SECRET` away from everyone who can change the database, and never change it.
+- For `s3`, create a bucket with versioning and Object Lock, ideally in another AWS account. The permissions the app needs
+  are listed in `src/anchor/s3-store.ts`. Test it once with your real bucket: the automated tests check that the lock is
+  requested, not that AWS enforces it.
+- For `webhook`, `src/anchor/webhook-store.ts` describes the two calls your service must answer.
+- The server anchors every 15 minutes and cleans up daily. With several servers, one of them does each run. To use cron as
+  well: `npm run job anchor` and `npm run job clean-up`. The anchor job exits with 1 if anything is wrong, so alert on that
+  and on `ALERT` in the server log. Someone who rewrote the database could also delete the audit event about it.
+- Point the load balancer at `GET /health`. It answers `{"status":"ok"}`, or 503 with `{"status":"unavailable"}`.
 
 To add a route, add a row to `src/http/company-routes.ts` and to the matrix in `test/rbac.test.ts`. A row without a
 permission does not compile, and a row missing from the matrix fails the tests.
@@ -144,9 +183,7 @@ sign-in happens before a company is known. Reach other people's `users` rows onl
 sequence, time, previous hash and SHA-256 hash, so callers cannot forge them. `verifyAuditChain()` detects
 edited, removed and cut-off events and names the first one.
 
-*Limit:* a database superuser or the owner role could rewrite a whole chain and its recorded head. Detecting that
-needs the head hash copied somewhere they cannot write, which belongs to the audit module. Deleting old events
-for retention also breaks the chain, so retention needs an archive step there.
+Deleting old events for retention would break the chain, so retention needs an archive step that is not built yet.
 
 *Cost:* events in one company are written one at a time. Record the event last in a transaction and keep
 transactions short.
@@ -162,7 +199,12 @@ browser must therefore send one refresh at a time across tabs. A session ends af
 **Passwords use Argon2id** with 64 MiB, 3 passes and 4 lanes, RFC 9106's second recommended setting. New passwords
 need 15 characters, as NIST SP 800-63B-4 asks when there is no second factor.
 
-*Limit:* NIST also asks for a check against known leaked passwords. That is not built yet.
+**Leaked passwords are refused** at sign-up, by reset links, invitations and password changes. Only the first 5 of the 40
+characters of the password's SHA-1 hash go to Have I Been Pwned, which hundreds of other leaked passwords share.
+
+*If the service cannot be reached within 2 seconds, the password is accepted.* Otherwise an outage elsewhere would stop
+people signing up or recovering an account, and the 15-character minimum still applies. The audit event records
+`leak_check: unknown`, except for people joining by invitation, whose event does not include it.
 
 **Guessing is slowed per account and per address.** The fifth failure in a row locks an email for 1 minute, doubling
 up to 15. Fifty failures in 15 minutes block an address. An attempt is saved as failed before the password is
@@ -224,4 +266,21 @@ download that is running.
 break, also after spaces, gets a leading apostrophe, and every cell is quoted. The JSON export keeps the exact values, so
 use that one as evidence.
 
-**Clean-up jobs are still needed** for `login_attempts` (personal data), expired `sessions` and `rate_limits`.
+**A rewritten database is caught from outside.** Someone who controls the whole database can edit an event, recompute every
+hash after it and pass the chain's own check. So the newest hash of each company is signed and copied to a store they do not
+control, and each check compares the two. Before anchoring again, the job checks that the last anchor still fits, so a
+rewrite cannot be covered by a newer anchor. The chain of events without a company is anchored too.
+
+*Limit:* changes to events newer than the last anchor can go unnoticed, so the interval (15 minutes) is the window. Someone
+with both the database and the app's secrets can sign false anchors for new events, but cannot replace older ones under
+Object Lock. The `file` store notices edited or removed lines but not lines cut off the end, so production refuses it.
+
+**Browsers may do nothing with an answer but read it.** Every response, errors included, has a Content Security Policy that
+blocks everything, `X-Frame-Options: DENY`, `nosniff`, no referrer and, on https, HSTS for two years including subdomains.
+
+**Only `APP_ORIGIN` can read answers or change anything.** CSRF is stopped three times: the refresh cookie is
+`SameSite=Strict`, anything but `GET` needs the dashboard's `Origin`, and bodies must be JSON. On https the cookie is named
+`__Secure-sentinel_refresh`, so nobody can plant one over plain http. Bodies over 16 KB get 413.
+
+**Old sign-in data is deleted daily.** Sign-in attempts and ended sessions go after 30 days, used links after 7. The app role
+cannot delete them itself: a database function does it with fixed times, so a compromised app cannot wipe recent traces.

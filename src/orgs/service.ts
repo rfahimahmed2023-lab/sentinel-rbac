@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AccessClaims } from "../auth/access-token.js";
 import { AccessDenied, AppError, forbidden, hidden, invalidLink } from "../auth/errors.js";
-import { hashPassword } from "../auth/password.js";
+import type { LeakCheck } from "../auth/leaked-passwords.js";
+import { hashNewPassword } from "../auth/password.js";
 import { hashToken, revokeCompanySessions } from "../auth/sessions.js";
 import { limitRate, limitRateByIp } from "../auth/throttle.js";
 import { audit, auditedTransaction, type RequestInfo } from "../auth/trail.js";
@@ -25,7 +26,12 @@ export interface CompanyClaims extends AccessClaims {
 
 export type OrganizationService = ReturnType<typeof createOrganizationService>;
 
-export function createOrganizationService({ db, mailer, appOrigin }: { db: Database; mailer: Mailer; appOrigin: string }) {
+export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
+  db: Database;
+  mailer: Mailer;
+  appOrigin: string;
+  isLeaked: LeakCheck;
+}) {
   const { send, link } = createOutbox(mailer, appOrigin);
 
   const read = <T>({ organizationId, userId }: CompanyClaims, work: (tx: Transaction) => Promise<T>) =>
@@ -367,7 +373,7 @@ export function createOrganizationService({ db, mailer, appOrigin }: { db: Datab
     async registerFromInvitation(input: { token: string; name: string; password: string }, info: RequestInfo) {
       await limitRateByIp(db, "invitation", info.ip, 100, HOUR);
       const organizationId = await companyOfInvitation(input.token);
-      const passwordHash = await hashPassword(input.password);
+      const { passwordHash } = await hashNewPassword(input.password, isLeaked);
       return db.transaction(async (tx) => {
         await setContext(tx, { organizationId });
         const [invitation] = await tx.select({ email: invitations.email }).from(invitations)

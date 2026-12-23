@@ -4,7 +4,7 @@ import { csvCell } from "../src/audit/export.js";
 import { createAuditService } from "../src/audit/service.js";
 import { recordAuditEvent } from "../src/db/audit.js";
 import { withContext } from "../src/db/client.js";
-import { app, type Browser, events, join, ORIGIN, signUp } from "./auth-helpers.js";
+import { anchors, app, type Browser, events, join, ORIGIN, signUp } from "./auth-helpers.js";
 import { closeAll, db, owner } from "./helpers.js";
 
 afterAll(closeAll);
@@ -15,6 +15,7 @@ async function company() {
   await boss.browser.stepUp();
   const auditor = await join(boss.browser, "auditor");
   const member = await join(boss.browser, "member");
+  await Promise.all([auditor.browser.stepUp(), member.browser.stepUp()]);
   const id = boss.organizationId;
   return { id, boss, auditor, member, path: `/orgs/${id}/audit-events` };
 }
@@ -31,7 +32,8 @@ const verify = (by: Browser, c: Company) => by.post(`${c.path}/verify`);
 const download = (by: Browser, c: Company, body: unknown, userAgent = "test") =>
   app.request(`/v1${c.path}/export`, {
     method: "POST", body: JSON.stringify(body),
-    headers: { origin: ORIGIN, "x-test-ip": by.ip, "user-agent": userAgent, authorization: `Bearer ${by.accessToken}` },
+    headers: { origin: ORIGIN, "x-test-ip": by.ip, "user-agent": userAgent, authorization: `Bearer ${by.accessToken}`,
+      "content-type": "application/json", "x-step-up-token": by.stepUpToken },
   });
 
 /** Raw SQL by someone who controls the tables: guards off, change, guards on. */
@@ -197,7 +199,7 @@ describe("verifying", () => {
     expect(await verify(c.auditor.browser, c)).toMatchObject({ status: 200 });
     const second = await verify(c.auditor.browser, c);
     const after = await chain(c);
-    expect(second.body).toEqual({ valid: true, verifiedCount: before.length + 1, headHash: after[before.length].hash });
+    expect(second.body).toEqual({ valid: true, verifiedCount: before.length + 1, headHash: after[before.length].hash, anchor: { status: "none" } });
     expect(await events(c.id, "audit.chain_verified")).toHaveLength(2);
   });
 
@@ -208,7 +210,7 @@ describe("verifying", () => {
     const { body } = await verify(c.auditor.browser, c);
     expect(body).toEqual({
       valid: false, brokenAtSequence: 3, reason: "content_changed",
-      expectedHash: before[2].hash, actualHash: expect.stringMatching(/^\w{64}$/),
+      expectedHash: before[2].hash, actualHash: expect.stringMatching(/^\w{64}$/), anchor: { status: "none" },
     });
     expect(body.actualHash).not.toBe(body.expectedHash);
     expect(await events(c.id, "audit.chain_broken")).toEqual([expect.objectContaining({
@@ -221,7 +223,7 @@ describe("verifying", () => {
     const c = await company();
     const before = await chain(c);
     await tamper("delete from audit_events where organization_id = $1 and sequence = 4", c.id);
-    const broken = { valid: false, brokenAtSequence: 4, reason: "event_missing", expectedHash: before[3].hash, actualHash: null };
+    const broken = { valid: false, brokenAtSequence: 4, reason: "event_missing", expectedHash: before[3].hash, actualHash: null, anchor: { status: "none" } };
     expect((await verify(c.auditor.browser, c)).body).toEqual(broken);
     await add(c);
     expect((await verify(c.auditor.browser, c)).body).toEqual(broken);
@@ -284,6 +286,30 @@ describe("exporting", () => {
     expect((await verify(c.auditor.browser, c)).body.valid).toBe(true);
   });
 
+  it("needs the password from the last five minutes, for every role and format", async () => {
+    const c = await company();
+    const steppedUp = c.auditor.browser.stepUpToken;
+    const othersProof = new Map([[c.boss, steppedUp], [c.auditor, c.boss.browser.stepUpToken]] as [unknown, string][]);
+    for (const person of [c.boss, c.auditor]) {
+      // None, an access token in its place, garbage, and someone else's proof.
+      for (const wrong of ["", person.browser.accessToken, "x.y.z", othersProof.get(person)!]) {
+        person.browser.stepUpToken = wrong;
+        for (const format of ["json", "csv"]) {
+          const response = await download(person.browser, c, { format });
+          expect([response.status, ((await response.json()) as Event).error.code]).toEqual([403, "step_up_required"]);
+        }
+      }
+    }
+    expect(await events(c.id, "audit.exported")).toEqual([]);
+    expect((await events(c.id, "access.denied")).filter((e) => e.changes.reason === "step_up_required")).toHaveLength(16);
+    c.auditor.browser.stepUpToken = steppedUp;
+    expect((await download(c.auditor.browser, c, { format: "csv" })).status).toBe(200);
+    // Reading and checking stay open without it.
+    c.auditor.browser.stepUpToken = "";
+    expect((await c.auditor.browser.get(c.path)).status).toBe(200);
+    expect((await verify(c.auditor.browser, c)).status).toBe(200);
+  });
+
   it("logs the export before any data is read, so an aborted download is on record", async () => {
     const c = await company();
     const response = await download(c.auditor.browser, c, { format: "csv" });
@@ -308,7 +334,7 @@ describe("exporting", () => {
     const payload = `=cmd|' /C calc'!A0","=1+1`;
     const refused = await app.request("/v1/auth/login", {
       method: "POST", body: JSON.stringify({ email: c.boss.email, password: "wrong" }),
-      headers: { origin: ORIGIN, "x-test-ip": "10.9.8.7", "user-agent": payload },
+      headers: { origin: ORIGIN, "content-type": "application/json", "x-test-ip": "10.9.8.7", "user-agent": payload },
     });
     expect(refused.status).toBe(401);
     const [header, ...rows] = parseCsv(await (await download(c.auditor.browser, c, { format: "csv" })).text());
@@ -325,7 +351,7 @@ describe("exporting", () => {
     const claims = { userId: c.boss.userId, sessionId: randomUUID(), organizationId: c.id };
     const info = { ip: "10.0.0.1", userAgent: null, requestId: "test" };
     const size = (await chain(c)).length;
-    const small = createAuditService({ db, maxExport: size, batchSize: 2 });
+    const small = createAuditService({ db, anchors, maxExport: size, batchSize: 2 });
     const data = await small.startExport(claims, {}, "json", info);
     await add(c);
     const found: Event[] = [];
@@ -338,7 +364,7 @@ describe("exporting", () => {
   it("stops a running download when the person is removed", async () => {
     const c = await company();
     const claims = { userId: c.auditor.userId, sessionId: randomUUID(), organizationId: c.id };
-    const service = createAuditService({ db, batchSize: 2 });
+    const service = createAuditService({ db, anchors, batchSize: 2 });
     const { batches } = await service.startExport(claims, {}, "json", { ip: "10.0.0.1", userAgent: null, requestId: "test" });
     expect((await batches.next()).value).toHaveLength(2);
     await c.boss.browser.send("DELETE", `/orgs/${c.id}/members/${c.auditor.membershipId}`);

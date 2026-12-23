@@ -2,7 +2,8 @@ import { and, desc, eq, gte, lt, lte, max, sql } from "drizzle-orm";
 import { AppError, forbidden, hidden } from "../auth/errors.js";
 import { limitRate } from "../auth/throttle.js";
 import { audit, auditedTransaction, type RequestInfo } from "../auth/trail.js";
-import { type ChainCheck, verifyAuditChain } from "../db/audit.js";
+import { type AnchorService, chainPoint, type Witness } from "../anchor/service.js";
+import { type ChainCheck, type ChainProblem, verifyAuditChain } from "../db/audit.js";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
 import { auditEvents } from "../db/schema/index.js";
 import { findMember } from "../orgs/access.js";
@@ -93,10 +94,46 @@ export interface AuditExport {
   batches: AsyncGenerator<AuditEvent[]>;
 }
 
+/** What the external anchor says. "matched" is the only status that rules out a rewritten database. */
+export type AnchorReport =
+  | { status: "matched" | "mismatch"; sequence: number; anchoredAt: string }
+  | { status: "none" | "unavailable" | "untrusted" };
+
+export type Verification =
+  | (Extract<ChainCheck, { valid: true }> & { anchor: AnchorReport })
+  | {
+      valid: false;
+      /** For anchor_mismatch: the anchored event. The change is there or earlier. Null if the anchor itself is damaged. */
+      brokenAtSequence: number | null;
+      reason: ChainProblem | "anchor_mismatch" | "anchor_untrusted";
+      expectedHash: string | null;
+      actualHash: string | null;
+      anchor: AnchorReport;
+    };
+
+/** Combines the chain's own check with the copy kept outside the database. */
+async function crossCheck(tx: Transaction, chain: ChainCheck, witness: Witness): Promise<Verification> {
+  if (witness.status === "untrusted") {
+    const anchor = { status: "untrusted" } as const;
+    return chain.valid
+      ? { valid: false, brokenAtSequence: null, reason: "anchor_untrusted", expectedHash: null, actualHash: null, anchor }
+      : { ...chain, anchor };
+  }
+  if (witness.status !== "found") return { ...chain, anchor: { status: witness.status } };
+  const { sequence, headHash, anchoredAt } = witness.anchor;
+  const { hash } = await chainPoint(tx, sequence);
+  if (hash === headHash) return { ...chain, anchor: { status: "matched", sequence, anchoredAt } };
+  const anchor = { status: "mismatch", sequence, anchoredAt } as const;
+  return chain.valid
+    ? { valid: false, brokenAtSequence: sequence, reason: "anchor_mismatch", expectedHash: headHash, actualHash: hash, anchor }
+    : { ...chain, anchor };
+}
+
 export type AuditService = ReturnType<typeof createAuditService>;
 
-export function createAuditService({ db, maxExport = 100_000, batchSize = 1000 }: {
+export function createAuditService({ db, anchors, maxExport = 100_000, batchSize = 1000 }: {
   db: Database;
+  anchors: AnchorService;
   maxExport?: number;
   batchSize?: number;
 }) {
@@ -127,14 +164,17 @@ export function createAuditService({ db, maxExport = 100_000, batchSize = 1000 }
     },
 
     /** Checks the whole chain, then records the result. The recorded event is not part of the check. */
-    async verify(claims: CompanyClaims, info: RequestInfo): Promise<ChainCheck> {
+    async verify(claims: CompanyClaims, info: RequestInfo): Promise<Verification> {
       const { organizationId, userId, sessionId } = claims;
       await limitRate(db, `audit-verify:${userId}`, 20, 10 * MINUTE);
+      // Before the transaction, so a slow store holds no connection.
+      const witness = await anchors.witness(organizationId);
       return withContext(db, claims, async (tx) => {
         const { rows } = await tx.execute<{ free: boolean }>(
           sql`select pg_try_advisory_xact_lock(3, hashtext(${organizationId})) as free`);
         if (!rows[0]!.free) throw new AppError(409, "already_running", "A check is already running. Try again in a moment.");
-        const result = await bounded(tx, VERIFY_TIMEOUT_SECONDS, () => verifyAuditChain(tx));
+        const result = await bounded(tx, VERIFY_TIMEOUT_SECONDS, async () =>
+          crossCheck(tx, await verifyAuditChain(tx), witness));
         await audit(tx, info, organizationId, userId, {
           sessionId, targetType: "organization", targetId: organizationId, changes: { ...result },
           ...(result.valid
@@ -143,6 +183,22 @@ export function createAuditService({ db, maxExport = 100_000, batchSize = 1000 }
         });
         return result;
       });
+    },
+
+    /** Copies the newest hash to the external store now, instead of at the next scheduled run. */
+    async anchor(claims: CompanyClaims, info: RequestInfo) {
+      const { organizationId, userId, sessionId } = claims;
+      await limitRate(db, `audit-anchor:${userId}`, 10, 10 * MINUTE);
+      const { status, ...details } = await anchors.anchor(organizationId);
+      const done = status === "anchored" || status === "unchanged";
+      await withContext(db, claims, (tx) => audit(tx, info, organizationId, userId, {
+        sessionId, targetType: "organization", targetId: organizationId, changes: { status, ...details },
+        action: done ? "audit.anchored" : "audit.anchor_failed", outcome: done ? "success" : "failure",
+        severity: done ? "info" : status === "unavailable" ? "warning" : "critical",
+      }));
+      if (done) return details as { sequence: number; headHash: string; anchoredAt: string };
+      if (status === "unavailable") throw new AppError(503, "anchor_unavailable", "The anchor store cannot be reached. Try again later.");
+      throw new AppError(409, "anchor_mismatch", "The audit log does not match its last anchor. Run a check for details.");
     },
 
     /**

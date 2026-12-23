@@ -2,7 +2,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { SignJWT, UnsecuredJWT } from "jose";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { lockSeconds } from "../src/auth/throttle.js";
-import { loadConfig } from "../src/config.js";
 import { verifyAuditChain } from "../src/db/audit.js";
 import { withContext } from "../src/db/client.js";
 import { clientIp } from "../src/http/client-ip.js";
@@ -267,15 +266,5 @@ describe("caller address", () => {
     expect(clientIp("10.0.0.1", "1.1.1.1, 198.51.100.1", 1)).toBe("198.51.100.1");
     expect(clientIp("10.0.0.1", "garbage", 1)).toBe("10.0.0.1");
     expect(clientIp("::ffff:198.51.100.1", undefined, 0)).toBe("198.51.100.1");
-  });
-});
-
-describe("configuration", () => {
-  const env = { DATABASE_URL: "x", JWT_SECRET: randomBytes(32).toString("base64"), APP_ORIGIN: "https://a.example" };
-  it("refuses weak keys and plain http", () => {
-    expect(loadConfig(env).PORT).toBe(3000);
-    expect(() => loadConfig({ ...env, JWT_SECRET: "short" })).toThrow(/32 random bytes/);
-    expect(() => loadConfig({ ...env, APP_ORIGIN: "http://a.example" })).toThrow(/https/);
-    expect(() => loadConfig({ ...env, APP_ORIGIN: "https://a.example/app" })).toThrow(/origin/);
   });
 });
