@@ -4,8 +4,8 @@ import type { ComponentProps } from "react";
 const LOOKS = {
   primary: "cta",
   secondary: "border-line bg-panel text-ink hover:border-line-strong hover:bg-hover active:bg-active",
-  /** On top of a drawing. */
-  glass: "border-white/20 bg-[#1a1c2b]/90 text-ink backdrop-blur-md hover:border-gold/60 hover:bg-[#262940]/80",
+  /** On top of a drawing — adapts cleanly to both light and dark themes via Liquid Glass. */
+  glass: "liquid-glass text-ink hover:border-gold/60 hover:brightness-105 active:brightness-95",
   ghost: "border-transparent text-muted hover:bg-hover hover:text-ink active:bg-active",
   danger: "border-threat/50 bg-panel text-threat hover:border-threat hover:bg-threat/10",
 };
