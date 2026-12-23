@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import type { Database, Transaction } from "../db/client.js";
+import type { Transaction } from "../db/client.js";
 import { refreshTokens, sessions, users } from "../db/schema/index.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -29,7 +29,7 @@ async function issueToken(
 /** Call only after the password check. The returned token is shown once and cannot be recovered. */
 export async function startSession(
   tx: Transaction,
-  device: { userId: string; ip?: string; userAgent?: string },
+  device: { userId: string; activeOrganizationId: string | null; ip: string; userAgent: string | null },
 ): Promise<{ sessionId: string; refreshToken: string }> {
   const [session] = await tx
     .insert(sessions)
@@ -39,60 +39,72 @@ export async function startSession(
 }
 
 export type RotationResult =
-  | { status: "rotated"; sessionId: string; userId: string; refreshToken: string }
+  | { status: "rotated"; session: SessionInfo; refreshToken: string }
   /** The token had already been used, so someone holds a copy. The session is now revoked. */
-  | { status: "reused"; sessionId: string; userId: string }
+  | { status: "reused"; session: SessionInfo }
   | { status: "invalid" };
 
-/**
- * Swaps a refresh token for a new one. Opens its own transaction and never throws on reuse,
- * because an error thrown inside a caller's transaction would undo the revocation.
- */
-export function rotateRefreshToken(db: Database, token: string): Promise<RotationResult> {
-  return db.transaction(async (tx) => {
-    // The row lock makes a second request with the same token wait, then see it as used.
-    const [current] = await tx
-      .select()
-      .from(refreshTokens)
-      .where(eq(refreshTokens.tokenHash, hashToken(token)))
-      .for("update");
-    if (!current) return { status: "invalid" };
-
-    const [session] = await tx
-      .select({
-        id: sessions.id,
-        userId: sessions.userId,
-        expiresAt: sessions.expiresAt,
-        revokedAt: sessions.revokedAt,
-        userStatus: users.status,
-      })
-      .from(sessions)
-      .innerJoin(users, eq(users.id, sessions.userId))
-      .where(eq(sessions.id, current.sessionId))
-      .for("update", { of: sessions });
-
-    const now = new Date();
-    if (!session || session.revokedAt || session.expiresAt <= now || session.userStatus !== "active") {
-      return { status: "invalid" };
-    }
-    const { id: sessionId, userId } = session;
-    if (current.usedAt) {
-      await revokeSession(tx, sessionId, "refresh_token_reuse");
-      return { status: "reused", sessionId, userId };
-    }
-    if (current.expiresAt <= now) return { status: "invalid" };
-
-    await tx.update(refreshTokens).set({ usedAt: now }).where(eq(refreshTokens.id, current.id));
-    await tx.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, sessionId));
-    return { status: "rotated", sessionId, userId, refreshToken: await issueToken(tx, session, current.id) };
-  });
+export interface SessionInfo {
+  id: string;
+  userId: string;
+  activeOrganizationId: string | null;
 }
 
-export async function revokeSession(tx: Transaction, sessionId: string, reason: string): Promise<void> {
-  await tx
+/**
+ * Swaps a refresh token for a new one. The caller must commit on "reused" as well: throwing
+ * inside the transaction would undo the revocation.
+ */
+export async function rotateRefreshToken(tx: Transaction, token: string): Promise<RotationResult> {
+  // The row lock makes a second request with the same token wait, then see it as used.
+  const [current] = await tx
+    .select()
+    .from(refreshTokens)
+    .where(eq(refreshTokens.tokenHash, hashToken(token)))
+    .for("update");
+  if (!current) return { status: "invalid" };
+
+  const [row] = await tx
+    .select({ session: sessions, userStatus: users.status })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.id, current.sessionId))
+    .for("update", { of: sessions });
+
+  const now = new Date();
+  if (!row || row.session.revokedAt || row.session.expiresAt <= now || row.userStatus !== "active") {
+    return { status: "invalid" };
+  }
+  const { id, userId, activeOrganizationId } = row.session;
+  const session = { id, userId, activeOrganizationId };
+  if (current.usedAt) {
+    await revokeSession(tx, id, "refresh_token_reuse");
+    return { status: "reused", session };
+  }
+  if (current.expiresAt <= now) return { status: "invalid" };
+
+  await tx.update(refreshTokens).set({ usedAt: now }).where(eq(refreshTokens.id, current.id));
+  await tx.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, id));
+  return { status: "rotated", session, refreshToken: await issueToken(tx, row.session, current.id) };
+}
+
+/** Finds the live session a refresh token belongs to, even if the token itself was already used. */
+export async function findSession(tx: Transaction, token: string): Promise<SessionInfo | undefined> {
+  const [row] = await tx
+    .select({ id: sessions.id, userId: sessions.userId, activeOrganizationId: sessions.activeOrganizationId })
+    .from(refreshTokens)
+    .innerJoin(sessions, eq(sessions.id, refreshTokens.sessionId))
+    .where(and(eq(refreshTokens.tokenHash, hashToken(token)), isNull(sessions.revokedAt)));
+  return row;
+}
+
+/** Returns false if the session was already revoked. */
+export async function revokeSession(tx: Transaction, sessionId: string, reason: string): Promise<boolean> {
+  const revoked = await tx
     .update(sessions)
     .set({ revokedAt: new Date(), revokedReason: reason })
-    .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt)));
+    .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt)))
+    .returning({ id: sessions.id });
+  return revoked.length > 0;
 }
 
 /** Use after a password reset or when a user is disabled. */

@@ -1,0 +1,92 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { createAuthService } from "../src/auth/service.js";
+import { createApp } from "../src/http/app.js";
+import type { Mail } from "../src/mail.js";
+import { db, owner } from "./helpers.js";
+
+export const ORIGIN = "https://dashboard.example";
+export const PASSWORD = "correct horse battery staple";
+export const jwtKey = randomBytes(32);
+
+const outbox: Mail[] = [];
+export function buildApp(minimumResponseMs: number) {
+  const auth = createAuthService({
+    db, jwtKey, appOrigin: ORIGIN, minimumResponseMs,
+    mailer: { send: async (mail) => { outbox.push(mail); } },
+  });
+  return createApp({ auth, appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")! });
+}
+export const app = buildApp(0);
+
+export const mailTo = (email: string) => outbox.filter((mail) => mail.to === email);
+export const tokenFrom = (mail: Mail | undefined) => /#token=([\w-]+)/.exec(mail?.text ?? "")![1]!;
+
+export const randomIp = () => `10.${[...randomBytes(3)].join(".")}`;
+export const randomEmail = () => `${randomUUID()}@example.com`;
+
+/** A browser: one address, one cookie jar, one access token in memory. */
+export class Browser {
+  accessToken = "";
+  refreshToken = "";
+  organizationId = "";
+  setCookie = "";
+  constructor(readonly ip = randomIp(), readonly target = app) {}
+
+  async send(method: string, path: string, json?: unknown, headers: Record<string, string> = {}) {
+    const response = await this.target.request(`/v1${path}`, {
+      method,
+      headers: {
+        origin: ORIGIN, "x-test-ip": this.ip, "content-type": "application/json",
+        ...(this.accessToken && { authorization: `Bearer ${this.accessToken}` }),
+        ...(this.refreshToken && { cookie: `sentinel_refresh=${this.refreshToken}` }),
+        ...headers,
+      },
+      ...(json !== undefined && { body: JSON.stringify(json) }),
+    });
+    const text = await response.text();
+    const result = { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
+    const cookie = response.headers.get("set-cookie");
+    if (cookie) {
+      this.setCookie = cookie;
+      this.refreshToken = /sentinel_refresh=([^;]*)/.exec(cookie)![1]!;
+    }
+    if (result.body?.accessToken) {
+      this.accessToken = result.body.accessToken;
+      this.organizationId = result.body.organizationId;
+    }
+    return result;
+  }
+  post = (path: string, json?: unknown, headers?: Record<string, string>) => this.send("POST", path, json, headers);
+  get = (path: string) => this.send("GET", path);
+  login = (email: string, password = PASSWORD) => this.post("/auth/login", { email, password });
+}
+
+/** Signs up through the real endpoints and confirms the emailed link. */
+export async function signUp(organizationName = "Acme") {
+  const email = randomEmail();
+  const browser = new Browser();
+  await browser.post("/auth/register", { email, name: "Test", password: PASSWORD, organizationName });
+  const result = await browser.post("/auth/verify-email", { token: tokenFrom(mailTo(email)[0]), password: PASSWORD });
+  if (result.status !== 200) throw new Error(`sign-up failed: ${JSON.stringify(result.body)}`);
+  const { rows } = await owner.query("select id from users where email = $1", [email]);
+  return { email, browser, userId: rows[0].id as string, organizationId: browser.organizationId };
+}
+
+export async function addMember(organizationId: string, userId: string) {
+  await owner.query("insert into memberships (organization_id, user_id) values ($1, $2)", [organizationId, userId]);
+}
+
+/** Audit events in one company's chain, or in the no-company chain, oldest first. */
+export async function events(organizationId: string | null, action?: string) {
+  const { rows } = await owner.query(
+    `select action, outcome, severity, actor_type, actor_user_id, session_id, target_id, changes, host(ip) as ip
+     from audit_events where organization_id is not distinct from $1 and ($2::text is null or action = $2) order by sequence`,
+    [organizationId, action ?? null]);
+  return rows;
+}
+
+/** Moves a user's sign-in history into the past, as if the time had gone by. */
+export async function passTime(email: string, interval: string) {
+  await owner.query("update login_attempts set created_at = created_at - $2::interval where email = $1", [email, interval]);
+  await owner.query("update users set password_changed_at = password_changed_at - $2::interval where email = $1", [email, interval]);
+}

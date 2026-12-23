@@ -1,6 +1,7 @@
 /**
  * Append-only security log. A trigger fills sequence, created_at, previous_hash and hash on
- * every insert and overrides anything the caller sends. See drizzle/0002_security.sql.
+ * every insert and overrides anything the caller sends. See link_audit_event() in
+ * drizzle/0002_security.sql and audit_event_hash() in drizzle/0004_auth_security.sql.
  */
 import { sql } from "drizzle-orm";
 import {
@@ -10,6 +11,7 @@ import { appRole, bytea, currentOrganizationId, currentUserId, id, timestamptz }
 
 export const auditActorType = pgEnum("audit_actor_type", ["user", "system", "anonymous"]);
 export const auditOutcome = pgEnum("audit_outcome", ["success", "denied", "failure"]);
+export const auditSeverity = pgEnum("audit_severity", ["info", "warning", "critical"]);
 
 export const auditEvents = pgTable(
   "audit_events",
@@ -22,6 +24,7 @@ export const auditEvents = pgTable(
     sessionId: uuid("session_id"),
     action: text("action").notNull(),
     outcome: auditOutcome("outcome").notNull(),
+    severity: auditSeverity("severity").notNull().default("info"),
     targetType: text("target_type"),
     targetId: text("target_id"),
     changes: jsonb("changes").$type<Record<string, unknown>>().notNull().default({}),

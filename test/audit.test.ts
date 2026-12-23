@@ -85,6 +85,18 @@ describe("audit chain", () => {
     expect(await verify(company)).toMatchObject({ valid: false, firstBadSequence, problem: expect.stringMatching(problem) });
   });
 
+  it("detects a changed severity", async () => {
+    await withContext(db, company, (tx) => recordAuditEvent(tx, {
+      organizationId: company.organizationId, actorType: "system", action: "auth.refresh_token_reused",
+      outcome: "denied", severity: "critical",
+    }));
+    expect(await verify(company)).toMatchObject({ valid: true, eventsChecked: 5 });
+    await tamper("update audit_events set severity = 'info' where organization_id = $1 and sequence = 5", [company.organizationId]);
+    expect(await verify(company)).toMatchObject({ valid: false, firstBadSequence: 5 });
+    await tamper("update audit_events set severity = 'critical' where organization_id = $1 and sequence = 1", [company.organizationId]);
+    expect(await verify(company)).toMatchObject({ valid: false, firstBadSequence: 1 });
+  });
+
   it("detects an edit whose own hash was recomputed", async () => {
     await tamper("update audit_events set action = 'org.fake' where organization_id = $1 and sequence = 2", [company.organizationId]);
     await tamper("update audit_events e set hash = app.audit_event_hash(e) where organization_id = $1 and sequence = 2", [company.organizationId]);

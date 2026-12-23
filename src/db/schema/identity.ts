@@ -4,9 +4,10 @@
  */
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, foreignKey, index, inet, pgEnum, pgTable, text, unique, uniqueIndex, uuid,
+  type AnyPgColumn, boolean, check, foreignKey, index, inet, integer, pgEnum, pgTable, text, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { bytea, createdAt, id, timestamptz, updatedAt } from "./shared.js";
+import { organizations } from "./tenancy.js";
 
 export const userStatus = pgEnum("user_status", ["active", "disabled"]);
 export const userTokenPurpose = pgEnum("user_token_purpose", ["email_verification", "password_reset"]);
@@ -20,6 +21,8 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     status: userStatus("status").notNull().default("active"),
     emailVerifiedAt: timestamptz("email_verified_at"),
+    /** Set by a password reset. Failed sign-ins before it no longer count towards a lockout. */
+    passwordChangedAt: timestamptz("password_changed_at").notNull().defaultNow(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -36,6 +39,9 @@ export const sessions = pgTable(
   {
     id: id(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** The company new access tokens are issued for. Not a tenant column: a session belongs to a user. */
+    activeOrganizationId: uuid("active_organization_id")
+      .references((): AnyPgColumn => organizations.id, { onDelete: "set null" }),
     ip: inet("ip"),
     userAgent: text("user_agent"),
     createdAt: createdAt(),
@@ -122,3 +128,10 @@ export const loginAttempts = pgTable(
     check("login_attempts_reason_on_failure", sql`${t.succeeded} = (${t.failureReason} is null)`),
   ],
 );
+
+/** Request counters for public endpoints. In the database so that every app instance shares them. */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetsAt: timestamptz("resets_at").notNull(),
+});

@@ -45,9 +45,14 @@ export function withContext<T>(
   work: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select
-      set_config('app.organization_id', ${context.organizationId ?? ""}, true),
-      set_config('app.user_id', ${context.userId ?? ""}, true)`);
+    await setContext(tx, context);
     return work(tx);
   });
+}
+
+/** Changes the company and user for the rest of a transaction. Prefer withContext(). */
+export async function setContext(tx: Transaction, context: RequestContext): Promise<void> {
+  await tx.execute(sql`select
+    set_config('app.organization_id', ${context.organizationId ?? ""}, true),
+    set_config('app.user_id', ${context.userId ?? ""}, true)`);
 }

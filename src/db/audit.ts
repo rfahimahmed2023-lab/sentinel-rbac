@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Transaction } from "./client.js";
 import { auditEvents } from "./schema/index.js";
 
-type NewAuditEvent = Omit<
+export type NewAuditEvent = Omit<
   typeof auditEvents.$inferInsert,
   "id" | "sequence" | "createdAt" | "previousHash" | "hash"
 >;
