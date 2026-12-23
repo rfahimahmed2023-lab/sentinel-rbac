@@ -1,0 +1,89 @@
+import type { AuditEvent } from "../api/types";
+
+const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+export const formatTime = (iso: string) => time.format(new Date(iso));
+export const formatDay = (iso: string) => day.format(new Date(iso));
+/** 2026-12-23 05:54:00, in the reader's time zone, so a column of times lines up. */
+export function formatStamp(iso: string): string {
+  const d = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+}
+
+export function formatAgo(iso: string, now = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  if (Math.abs(seconds) < 45) return "just now";
+  const [unit, size] = Math.abs(seconds) < 3600 ? ["minute", 60] as const
+    : Math.abs(seconds) < 86_400 ? ["hour", 3600] as const : ["day", 86_400] as const;
+  return relative.format(Math.round(seconds / size), unit);
+}
+
+export const formatClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+export const shortHash = (hash: string) => `${hash.slice(0, 8)}…${hash.slice(-4)}`;
+export const shortId = (id: string) => id.slice(0, 8);
+export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+
+/**
+ * React already escapes markup. This also spells out invisible characters, so text that an attacker
+ * controls, such as a user agent, cannot reorder or hide part of a line in the log.
+ */
+export const visible = (text: string) =>
+  text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => (c === "\n" ? c : `\\u{${c.codePointAt(0)!.toString(16)}}`));
+
+export function describeDevice(userAgent: string | null): string {
+  if (!userAgent) return "Unknown device";
+  const browser = [["Edg/", "Edge"], ["OPR/", "Opera"], ["Firefox/", "Firefox"], ["Chrome/", "Chrome"], ["Safari/", "Safari"]]
+    .find(([mark]) => userAgent.includes(mark!))?.[1];
+  const system = [["iPhone", "iPhone"], ["iPad", "iPad"], ["Android", "Android"], ["Mac OS X", "macOS"], ["Windows", "Windows"], ["Linux", "Linux"]]
+    .find(([mark]) => userAgent.includes(mark!))?.[1];
+  if (browser && system) return `${browser} on ${system}`;
+  return browser ?? system ?? visible(userAgent).slice(0, 40);
+}
+
+const ACTIONS: Record<string, string> = {
+  "access.denied": "Access denied",
+  "audit.anchored": "Audit log anchored",
+  "audit.anchor_failed": "Anchor check failed",
+  "audit.chain_broken": "Chain check failed",
+  "audit.chain_verified": "Chain verified",
+  "audit.exported": "Audit log exported",
+  "auth.email_verified": "Email confirmed",
+  "auth.logged_out": "Signed out",
+  "auth.login_failed": "Sign-in failed",
+  "auth.login_locked": "Sign-in locked",
+  "auth.login_succeeded": "Signed in",
+  "auth.organization_switched": "Switched company",
+  "auth.password_change_failed": "Password change failed",
+  "auth.password_changed": "Password changed",
+  "auth.password_reset": "Password reset",
+  "auth.password_reset_requested": "Password reset requested",
+  "auth.refresh_token_reused": "Stolen session blocked",
+  "auth.registered": "Account created",
+  "auth.session_ended": "Device signed out",
+  "auth.step_up_failed": "Password check failed",
+  "auth.step_up_succeeded": "Password check passed",
+  "auth.token_refreshed": "Session renewed",
+  "members.invite_cancelled": "Invitation cancelled",
+  "members.invited": "Person invited",
+  "members.joined": "Person joined",
+  "members.reactivated": "Member reactivated",
+  "members.removed": "Member removed",
+  "members.roles_changed": "Role changed",
+  "members.suspended": "Member suspended",
+  "org.created": "Company created",
+  "org.ownership_transferred": "Ownership transferred",
+  "org.updated": "Company renamed",
+};
+export const ACTION_NAMES = Object.keys(ACTIONS);
+export const actionLabel = (action: string) => ACTIONS[action] ?? action;
+
+export type Category = "all" | "auth" | "rbac" | "alerts";
+export const CATEGORIES: { id: Category; label: string; test: (event: AuditEvent) => boolean }[] = [
+  { id: "all", label: "All events", test: () => true },
+  { id: "auth", label: "Auth & sessions", test: (e) => e.action.startsWith("auth.") },
+  { id: "rbac", label: "RBAC changes", test: (e) => /^(members|org)\./.test(e.action) },
+  { id: "alerts", label: "Security alerts", test: (e) => e.severity === "critical" || e.outcome !== "success" },
+];

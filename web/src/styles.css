@@ -1,0 +1,113 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --color-*: initial;
+  --color-canvas: #07080a;
+  --color-panel: #0e1014;
+  --color-hover: #15181e;
+  --color-active: #1c2028;
+  --color-line: #1f232b;
+  --color-line-strong: #2e3440;
+  --color-gold: #c8a96a;
+  --color-gold-strong: #d8bc82;
+  --color-verified: #10b981;
+  --color-threat: #ef4444;
+  --color-ink: #eceef1;
+  --color-muted: #9aa2af;
+  --color-faint: #7f8794;
+  --color-on-gold: #14110a;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-label: 11px;
+  --text-label--line-height: 16px;
+  --text-label--letter-spacing: 0.04em;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-cell: 13px;
+  --text-cell--line-height: 18px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-section: 16px;
+  --text-section--line-height: 24px;
+  --text-title: clamp(22px, 1.2rem + 0.35vw, 28px);
+  --text-title--line-height: 1.3;
+  --text-title--letter-spacing: -0.02em;
+
+  --radius-*: initial;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-dialog: 12px;
+
+  --shadow-*: initial;
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+@layer base {
+  html { background: var(--color-canvas); color: var(--color-ink); overflow-x: hidden; scrollbar-color: #2e3440 transparent; }
+  html:has(dialog[open]) { overflow-y: hidden; scrollbar-gutter: stable; }
+  /* "clip", because "hidden" would make the body a scroll container and stop the header and sidebar from sticking. */
+  body { @apply min-h-dvh overflow-x-clip font-sans text-body antialiased; }
+  #root { @apply min-h-dvh; }
+  button, a, summary, [role="menuitem"], [role="option"] { touch-action: manipulation; }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  ::selection { background: rgb(200 169 106 / 0.3); }
+  h1, h2, h3 { @apply font-semibold; }
+}
+
+/* Mono text for hashes, ids, times and durations. */
+@utility data { @apply font-mono text-caption tabular-nums; }
+
+/* 44 px for fingers, 32 px where there is room and a mouse. */
+@utility control {
+  min-height: 44px;
+  @media (min-width: 768px) and (pointer: fine) { min-height: 32px; }
+}
+@utility control-square {
+  min-width: 44px;
+  @media (min-width: 768px) and (pointer: fine) { min-width: 32px; }
+}
+
+@utility panel { @apply rounded-card border border-line bg-panel; }
+
+/* Notches and home bars. */
+@utility px-safe {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  @media (min-width: 768px) { padding-inline: 24px; }
+}
+@utility pb-safe { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+@utility pt-safe { padding-top: env(safe-area-inset-top); }
+
+@utility field {
+  @apply control w-full rounded-control border border-line bg-canvas px-3 text-ink;
+  font-size: 16px; /* Smaller text makes iOS zoom in on focus. */
+  &::placeholder { color: var(--color-faint); }
+  &:hover { border-color: var(--color-line-strong); }
+  &:focus { border-color: var(--color-gold); outline: none; }
+  &[aria-invalid="true"] { border-color: var(--color-threat); }
+  &:disabled { opacity: 0.6; }
+  @media (min-width: 768px) and (pointer: fine) { font-size: 14px; }
+}
+
+@utility skeleton {
+  @apply rounded-control bg-active;
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes breathe { 50% { opacity: 0.45; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes drawer-in { from { transform: translateX(var(--from, 100%)); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+dialog { color: inherit; }
+dialog::backdrop { background: rgb(4 5 6 / 0.72); animation: fade-in 160ms ease-out; }
+.dialog-in { animation: dialog-in 160ms ease-out; }
+.drawer-in { animation: drawer-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+[data-motion="reduced"] *, [data-motion="reduced"] *::backdrop { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::backdrop { animation: none !important; transition: none !important; } }

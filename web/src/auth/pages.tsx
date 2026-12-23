@@ -1,0 +1,200 @@
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useApi, useMe, useSession } from "../api/context";
+import { formatClock } from "../lib/format";
+import { usePageTitle } from "../lib/hooks";
+import { forgetLinkToken, linkToken } from "../lib/link-token";
+import { Button } from "../ui/button";
+import { Field, NewPasswordField } from "../ui/field";
+import { ErrorNote } from "../ui/states";
+import { AuthCard, TextLink, useAuthSubmit } from "./auth-layout";
+
+const Lockout = ({ seconds }: { seconds: number }) => seconds > 0 && (
+  <ErrorNote className="rounded-control border border-threat/40 p-3">
+    Too many attempts. You can try again in <span className="data">{formatClock(seconds)}</span>. Each further failure makes the wait longer.
+  </ErrorNote>
+);
+
+const leaked = (code: string | null, error: unknown) =>
+  code === "password_leaked" ? "This password appears in known data leaks. Choose a different one." : code === "invalid_request" && error instanceof Error ? error.message : undefined;
+
+const BadLink = ({ what, to, action }: { what: string; to: string; action: string }) => (
+  <AuthCard title="This link does not work" intro={`${what} links work once and for a limited time. Open the newest email, or ask for a new one.`}><TextLink to={to}>{action}</TextLink></AuthCard>
+);
+
+export function LoginPage() {
+  usePageTitle("Sign in");
+  const api = useApi();
+  const { state } = useLocation() as { state: { from?: string; note?: string } | null };
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const { onSubmit, busy, error, lockedFor } = useAuthSubmit(() => api.signIn({ email, password }), email.trim().toLowerCase());
+  return (
+    <AuthCard title="Sign in" intro={state?.note ?? "Use your work email and password."}
+      footer={<div className="flex flex-wrap items-center justify-between gap-x-4"><span>No account? <TextLink to="/register">Create one</TextLink></span></div>}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Field label="Email" type="email" name="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Password" type="password" name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Lockout seconds={lockedFor} />
+        {!lockedFor && <ErrorNote error={error} />}
+        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>
+          {lockedFor > 0 ? <>Locked for <span className="data">{formatClock(lockedFor)}</span></> : "Sign in"}
+        </Button>
+        <TextLink to="/forgot-password">Forgot your password?</TextLink>
+      </form>
+    </AuthCard>
+  );
+}
+
+const CheckEmail = ({ email, what }: { email: string; what: string }) => (
+  <AuthCard title="Check your email" intro={<>If <span className="break-all text-ink">{email}</span> can be used, we have sent it {what}.</>} footer={<TextLink to="/login">Back to sign in</TextLink>} />
+);
+
+export function RegisterPage() {
+  usePageTitle("Create an account");
+  const api = useApi();
+  const [form, setForm] = useState({ name: "", organizationName: "", email: "", password: "" });
+  const [sent, setSent] = useState(false);
+  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => { await api.open("/v1/auth/register", form); setSent(true); });
+  const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
+  if (sent) return <CheckEmail email={form.email} what="a link to confirm it. The link works for 24 hours" />;
+  const passwordError = leaked(code, error);
+  return (
+    <AuthCard title="Create your company" intro="You become its first Owner. Everyone else joins by invitation."
+      footer={<>Already have an account? <TextLink to="/login">Sign in</TextLink></>}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Field label="Your name" autoComplete="name" required maxLength={100} value={form.name} onChange={set("name")} />
+        <Field label="Company name" autoComplete="organization" required maxLength={100} value={form.organizationName} onChange={set("organizationName")} />
+        <Field label="Work email" type="email" autoComplete="username" inputMode="email" required maxLength={254} value={form.email} onChange={set("email")} />
+        <NewPasswordField value={form.password} onChange={(password) => setForm({ ...form, password })} error={passwordError} />
+        <Lockout seconds={lockedFor} />
+        {!lockedFor && !passwordError && <ErrorNote error={error} />}
+        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Create company</Button>
+      </form>
+    </AuthCard>
+  );
+}
+
+export function VerifyEmailPage() {
+  usePageTitle("Confirm your email");
+  const api = useApi();
+  const navigate = useNavigate();
+  const [password, setPassword] = useState("");
+  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => {
+    await api.verifyEmail({ token: linkToken(), password });
+    forgetLinkToken();
+    await navigate("/", { replace: true });
+  });
+  if (!linkToken() || code === "invalid_link") return <BadLink what="Confirmation" to="/login" action="Sign in to get a new link" />;
+  return (
+    <AuthCard title="Confirm your email" intro="Enter the password you chose, to show that this account is yours.">
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Field label="Password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Lockout seconds={lockedFor} />
+        {!lockedFor && <ErrorNote error={error} />}
+        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Confirm and sign in</Button>
+      </form>
+    </AuthCard>
+  );
+}
+
+export function ForgotPasswordPage() {
+  usePageTitle("Reset your password");
+  const api = useApi();
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  const { onSubmit, busy, error, lockedFor } = useAuthSubmit(async () => { await api.open("/v1/auth/password/forgot", { email }); setSent(true); });
+  if (sent) return <CheckEmail email={email} what="a link to choose a new password. The link works for 30 minutes" />;
+  return (
+    <AuthCard title="Reset your password" intro="We will email you a link. This also works while your account is locked." footer={<TextLink to="/login">Back to sign in</TextLink>}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Field label="Email" type="email" autoComplete="username" inputMode="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Lockout seconds={lockedFor} />
+        {!lockedFor && <ErrorNote error={error} />}
+        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Send link</Button>
+      </form>
+    </AuthCard>
+  );
+}
+
+export function ResetPasswordPage() {
+  usePageTitle("Choose a new password");
+  const api = useApi();
+  const navigate = useNavigate();
+  const [password, setPassword] = useState("");
+  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => {
+    await api.open("/v1/auth/password/reset", { token: linkToken(), password });
+    forgetLinkToken();
+    await navigate("/login", { replace: true, state: { note: "Your password is changed. Sign in with the new one." } });
+  });
+  if (!linkToken() || code === "invalid_link") return <BadLink what="Password reset" to="/forgot-password" action="Send a new link" />;
+  const passwordError = leaked(code, error);
+  return (
+    <AuthCard title="Choose a new password" intro="This signs you out on every device.">
+      <form onSubmit={onSubmit} className="space-y-4">
+        <NewPasswordField label="New password" value={password} onChange={setPassword} error={passwordError} />
+        <Lockout seconds={lockedFor} />
+        {!lockedFor && !passwordError && <ErrorNote error={error} />}
+        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Change password</Button>
+      </form>
+    </AuthCard>
+  );
+}
+
+export function InvitationPage() {
+  usePageTitle("Join a company");
+  const { status } = useSession();
+  if (!linkToken()) return <BadLink what="Invitation" to="/login" action="Go to sign in" />;
+  return status === "signed-in" ? <AcceptInvitation /> : <JoinWithNewAccount />;
+}
+
+function AcceptInvitation() {
+  const api = useApi();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const me = useMe().data;
+  const { onSubmit, busy, error, code } = useAuthSubmit(async () => {
+    const { organizationId } = await api.call<{ organizationId: string }>("/v1/auth/invitations/accept", { method: "POST", body: { token: linkToken() } });
+    forgetLinkToken();
+    await api.switchCompany(organizationId);
+    await queryClient.invalidateQueries({ queryKey: ["me"] });
+    await navigate("/", { replace: true });
+  });
+  if (code === "invalid_link") return <BadLink what="Invitation" to="/" action="Go to the dashboard" />;
+  return (
+    <AuthCard title="Join a company" intro={<>You are signed in as <span className="break-all text-ink">{me?.user.email ?? "…"}</span>. The invitation must be for this address.</>}
+      footer={<TextLink to="/">Not now</TextLink>}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <ErrorNote error={error} />
+        <Button type="submit" look="primary" className="w-full" busy={busy}>Join company</Button>
+      </form>
+    </AuthCard>
+  );
+}
+
+function JoinWithNewAccount() {
+  const api = useApi();
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => {
+    const joined = await api.open<{ name: string }>("/v1/auth/invitations/register", { token: linkToken(), name, password });
+    forgetLinkToken();
+    await navigate("/login", { replace: true, state: { note: `You joined ${joined.name}. Sign in with the address the invitation was sent to.` } });
+  });
+  if (code === "invalid_link") return <BadLink what="Invitation" to="/login" action="Go to sign in" />;
+  const passwordError = leaked(code, error);
+  const signIn = <TextLink to="/login" state={{ from: "/accept-invite", note: "Sign in to accept the invitation." }}>Sign in to accept</TextLink>;
+  return (
+    <AuthCard title="You are invited" intro="Create an account to join. The invitation already confirms your email address." footer={<>Already have an account? {signIn}</>}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Field label="Your name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        <NewPasswordField value={password} onChange={setPassword} error={passwordError} />
+        <Lockout seconds={lockedFor} />
+        {!lockedFor && !passwordError && <ErrorNote error={error} />}
+        <Button type="submit" look="primary" className="w-full" busy={busy} disabled={lockedFor > 0}>Create account and join</Button>
+      </form>
+    </AuthCard>
+  );
+}

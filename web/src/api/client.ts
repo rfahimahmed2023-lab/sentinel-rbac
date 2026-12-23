@@ -1,0 +1,211 @@
+import type { TokenResponse } from "./types";
+
+/** A failure with a message that is safe to show. Nothing else from the server ever reaches the page. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly retryAfterSeconds: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+/** The person closed the password prompt. Not an error worth showing. */
+export class StepUpCancelled extends Error {}
+
+export const unreachable = () =>
+  new ApiError(0, "unreachable", "The server cannot be reached. Check your connection and try again.");
+
+export type SessionStatus = "loading" | "signed-out" | "signed-in" | "unreachable";
+export interface SessionState {
+  status: SessionStatus;
+  organizationId: string | null;
+  /** When the password check stops covering dangerous actions, in milliseconds since 1970. */
+  steppedUpUntil: number | null;
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  /** Ask for the password first, instead of being refused and leaving a denial in the audit log. */
+  stepUp?: boolean;
+  signal?: AbortSignal | undefined;
+}
+
+type TabMessage = "signed-in" | "signed-out" | "switched";
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** Renew a little early, so a token does not expire on its way to the server. */
+const EARLY_MS = 20_000;
+
+/**
+ * Holds the access and step-up tokens in this closure and nowhere else. They are never written to
+ * storage, the DOM or the state below, and are gone when the tab closes or reloads. A reload gets a
+ * new access token with the HttpOnly refresh cookie, which scripts cannot read.
+ */
+export function createApiClient(baseUrl: string) {
+  let access: { token: string; expiresAt: number } | null = null;
+  let stepUp: { token: string; expiresAt: number } | null = null;
+  let state: SessionState = { status: "loading", organizationId: null, steppedUpUntil: null };
+  let refreshing: Promise<void> | null = null;
+  let askForPassword: (() => Promise<void>) | null = null;
+  const listeners = new Set<() => void>();
+  // Tells other tabs that something changed. Never carries a token.
+  const tabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("heimdall");
+
+  function setState(next: Partial<SessionState>) {
+    state = { ...state, ...next };
+    for (const listener of listeners) listener();
+  }
+
+  function accept({ accessToken, expiresIn, organizationId }: TokenResponse) {
+    access = { token: accessToken, expiresAt: Date.now() + expiresIn * 1000 };
+    // The server ties the password check to one company.
+    if (organizationId !== state.organizationId) stepUp = null;
+    setState({ status: "signed-in", organizationId, steppedUpUntil: stepUp?.expiresAt ?? null });
+  }
+
+  function forget() {
+    access = stepUp = null;
+    setState({ status: "signed-out", organizationId: null, steppedUpUntil: null });
+  }
+
+  async function send(path: string, { method = "GET", body, signal }: RequestOptions, headers: Record<string, string> = {}, keepalive = false) {
+    let response: Response;
+    try {
+      response = await fetch(baseUrl + path, {
+        method, credentials: "include", cache: "no-store", redirect: "error", keepalive,
+        headers: { ...headers, ...(body !== undefined && { "Content-Type": "application/json" }) },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(signal && { signal }),
+      });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw unreachable();
+    }
+    if (response.ok) return response;
+
+    const { error } = (await response.json().catch(() => ({}))) as { error?: { code?: unknown; message?: unknown } };
+    const known = response.status < 500 && typeof error?.code === "string" && typeof error.message === "string";
+    throw new ApiError(
+      response.status,
+      typeof error?.code === "string" ? error.code : "unexpected",
+      known || error?.code === "took_too_long" || error?.code === "anchor_unavailable"
+        ? String(error!.message) : "Something went wrong on the server. Try again.",
+      Number(response.headers.get("Retry-After")) || null,
+    );
+  }
+
+  const read = async <T>(response: Response): Promise<T> =>
+    (response.status === 204 ? undefined : await response.json()) as T;
+
+  /**
+   * Swaps the refresh cookie for a new access token. Each cookie works once, and using an old one
+   * ends the session, so only one refresh may run at a time across all tabs. `keepalive` lets it
+   * finish when the page is closed or reloaded halfway, so the new cookie is not lost.
+   */
+  function refresh(): Promise<void> {
+    const work = async () => {
+      try {
+        accept(await read<TokenResponse>(await send("/v1/auth/refresh", { method: "POST" }, {}, true)));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) forget();
+        else if (!access) setState({ status: "unreachable" });
+        throw error;
+      }
+    };
+    refreshing ??= ("locks" in navigator ? navigator.locks.request("heimdall-refresh", work) as Promise<void> : work())
+      .finally(() => { refreshing = null; });
+    return refreshing;
+  }
+
+  async function freshAccessToken(): Promise<string> {
+    if (!access || access.expiresAt - EARLY_MS < Date.now()) await refresh();
+    return access!.token;
+  }
+
+  const stepUpToken = () => (stepUp && stepUp.expiresAt > Date.now() ? stepUp.token : null);
+
+  async function authorized(path: string, options: RequestOptions): Promise<Response> {
+    const company = state.organizationId;
+    const attempt = async () => {
+      const token = await freshAccessToken();
+      // Another tab may have switched company. The old path would be refused and logged as a denial.
+      if (path.startsWith("/v1/orgs/") && state.organizationId !== company) {
+        throw new ApiError(409, "company_changed", "You switched company in another tab. Try again.");
+      }
+      const proof = options.stepUp ? stepUpToken() : null;
+      return send(path, options, { Authorization: `Bearer ${token}`, ...(proof && { "X-Step-Up-Token": proof }) });
+    };
+    try {
+      if (options.stepUp && !stepUpToken()) await askForPassword?.();
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (error.code === "not_signed_in" && access) {
+        await refresh();
+        return attempt();
+      }
+      if (error.code === "step_up_required" && askForPassword) {
+        stepUp = null;
+        setState({ steppedUpUntil: null });
+        options = { ...options, stepUp: true };
+        await askForPassword();
+        return attempt();
+      }
+      throw error;
+    }
+  }
+
+  tabs?.addEventListener("message", ({ data }: MessageEvent<TabMessage>) => {
+    if (data === "signed-out") return forget();
+    if (data === "signed-in") {
+      // Perhaps as someone else, so nothing from before may stay on screen.
+      access = stepUp = null;
+      setState({ status: "loading", organizationId: null, steppedUpUntil: null });
+    }
+    refresh().catch(() => undefined);
+  });
+
+  async function signInWith(path: string, body: unknown) {
+    accept(await read<TokenResponse>(await send(path, { method: "POST", body })));
+    tabs?.postMessage("signed-in" satisfies TabMessage);
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    /** Called when an action needs the password. It resolves once `confirmPassword` has succeeded. */
+    onPasswordNeeded(ask: (() => Promise<void>) | null) { askForPassword = ask; },
+
+    restore: () => refresh().catch(() => undefined),
+    signIn: (body: { email: string; password: string }) => signInWith("/v1/auth/login", body),
+    verifyEmail: (body: { token: string; password: string }) => signInWith("/v1/auth/verify-email", body),
+    async signOut() {
+      await send("/v1/auth/logout", { method: "POST" });
+      forget();
+      tabs?.postMessage("signed-out" satisfies TabMessage);
+    },
+    async switchCompany(organizationId: string) {
+      accept(await read<TokenResponse>(await authorized("/v1/auth/switch-organization", { method: "POST", body: { organizationId } })));
+      tabs?.postMessage("switched" satisfies TabMessage);
+    },
+    async confirmPassword(password: string) {
+      const { stepUpToken: token, expiresIn } = await read<{ stepUpToken: string; expiresIn: number }>(
+        await authorized("/v1/auth/step-up", { method: "POST", body: { password } }));
+      stepUp = { token, expiresAt: Date.now() + expiresIn * 1000 };
+      setState({ steppedUpUntil: stepUp.expiresAt });
+    },
+    /** For the few calls that work without an account. */
+    open: async <T = void>(path: string, body?: unknown) =>
+      read<T>(await send(path, body === undefined ? {} : { method: "POST", body })),
+    call: async <T = void>(path: string, options: RequestOptions = {}) => read<T>(await authorized(path, options)),
+    /** The whole response, for downloads. */
+    download: (path: string, options: RequestOptions) => authorized(path, options),
+  };
+}

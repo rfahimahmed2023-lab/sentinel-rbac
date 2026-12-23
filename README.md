@@ -4,6 +4,8 @@ The backend for a multi-company RBAC dashboard with a tamper-evident audit log. 
 foundation (module 1), authentication (module 2), roles, members and invitations (module 3), audit log search,
 verification and export (module 4), and hardening with an external audit anchor (module 5). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
 
+The browser app, Heimdall (module 6), is in [`web/`](web/README.md) with its own packages and tests.
+
 ## Run it
 
 Needs Node 22.12 or later and Docker.
@@ -15,6 +17,14 @@ npm run db:up        # PostgreSQL 18 with the two roles
 npm run db:migrate
 npm test             # uses a scratch database, never your data
 npm run dev          # API on http://localhost:3000, emails printed in the terminal
+```
+
+Then, in a second terminal, the app on http://localhost:5173:
+
+```sh
+cd web
+npm install
+npm run dev
 ```
 
 ## Layout
@@ -71,7 +81,6 @@ All under `/v1/auth`. Every request except `GET` must carry the dashboard's `Ori
 | `GET /me` | Access token | User, companies and active company |
 | `GET /sessions`, `DELETE /sessions/{id}` | Access token | List and end own devices |
 | `POST /password/forgot`, `POST /password/reset` | | Reset by email |
-
 | `POST /password/change` | Access token and current password | Changes it and signs out other devices |
 | `POST /step-up` | Access token and password | Step-up token, valid for 5 minutes |
 | `POST /invitations/accept` | Access token and link token | Joins the company with an existing account |
