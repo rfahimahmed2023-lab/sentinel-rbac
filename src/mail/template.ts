@@ -21,15 +21,15 @@ const SANS = "font-family:'Plus Jakarta Sans','Segoe UI',Helvetica,Arial,sans-se
 const SERIF = "font-family:'Instrument Serif',Georgia,'Times New Roman',serif";
 const TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';
 
-const cell = (width: number, height: number, color?: string, more = "") =>
-  `<td${more} width="${width}" height="${height}"${color ? ` bgcolor="${color}"` : ""} style="width:${width}px;height:${height}px;${color ? `background-color:${color};border-radius:1px;` : ""}font-size:0;line-height:0">&nbsp;</td>`;
-const GOLD = "#E5B45C";
-/** A gold-edged shield with an H, made of table cells: Gmail removes SVG, and many programs hide pictures. */
-const SHIELD = `<table ${TABLE} aria-hidden="true"><tr><td width="30" height="34" align="center" valign="top" bgcolor="#C89B4B" style="width:30px;height:34px;padding:2px;box-sizing:border-box;background-color:#C89B4B;border-radius:5px 5px 15px 15px;font-size:0;line-height:0">
-<table ${TABLE} width="26"><tr><td height="30" align="center" valign="top" bgcolor="#0E1018" style="height:30px;padding-top:7px;box-sizing:border-box;background-color:#0E1018;border-radius:3px 3px 13px 13px;font-size:0;line-height:0">
-<table ${TABLE}><tr>${cell(3, 14, GOLD, ' rowspan="3"')}${cell(6, 6)}${cell(3, 14, GOLD, ' rowspan="3"')}</tr><tr>${cell(6, 2, GOLD)}</tr><tr>${cell(6, 6)}</tr></table>
-</td></tr></table>
-</td></tr></table>`;
+/** Uses the real Heimdall crest PNG hosted on the same origin as the email link (Gmail strips inline SVG). */
+function logoImg(link: string): string {
+  try {
+    const src = escapeHtml(new URL("/heimdall-logo.png", link).toString());
+    return `<img src="${src}" width="36" height="36" alt="Heimdall" style="display:block;width:36px;height:36px;border:0">`;
+  } catch {
+    return "";
+  }
+}
 
 /** Tables and inline styles only, because that is what every mail program draws. It loads nothing from the network. */
 function page(letter: Letter): string {
@@ -49,7 +49,7 @@ function page(letter: Letter): string {
 <!--[if mso]><table ${TABLE} width="520"><tr><td><![endif]-->
 <table ${TABLE} width="100%" style="max-width:520px;margin:0 auto">
 <tr><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #E4E0D8;border-top:3px solid #C89B4B;border-radius:16px;padding:32px 32px 36px">
-<table ${TABLE}><tr><td style="padding-right:12px">${SHIELD}</td><td style="${SERIF};font-size:27px;line-height:34px;color:#0E1018">Heimdall</td></tr></table>
+<table ${TABLE}><tr><td style="padding-right:12px">${logoImg(letter.link)}</td><td style="${SERIF};font-size:27px;line-height:34px;color:#0E1018">Heimdall</td></tr></table>
 <h1 style="margin:32px 0 12px;${SANS};font-size:25px;line-height:32px;font-weight:700;color:#0E1018;word-break:break-word">${title}</h1>
 <p style="margin:0 0 28px;${SANS};font-size:15px;line-height:24px;color:#3F4352;word-break:break-word">${body}</p>
 <table ${TABLE}><tr><td align="center" bgcolor="#C89B4B" style="background-color:#C89B4B;border:1px solid #B58636;border-radius:999px"><a href="${link}" target="_blank" style="display:inline-block;padding:14px 30px;${SANS};font-size:15px;line-height:20px;font-weight:700;color:#0E1018;text-decoration:none;border-radius:999px">${action}</a></td></tr></table>

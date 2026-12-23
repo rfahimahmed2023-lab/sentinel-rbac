@@ -36,8 +36,10 @@ describe.each(all)("the %s email", (_, mail, action, lifetime) => {
     expect(mail.text).toContain("Heimdall Security · If you did not expect this email, you can safely ignore it.");
   });
 
-  it("loads nothing, so no picture or font can report that it was opened", () => {
-    expect(mail.html).not.toMatch(/<(img|script|link|iframe|svg|object|video|form)\b|url\(|@import|\ssrc=|\son\w+=/i);
+  it("loads no scripts, trackers, or third-party assets — only the first-party Heimdall crest PNG", () => {
+    expect(mail.html).not.toMatch(/<(script|link|iframe|svg|object|video|form)\b|url\(|@import|\son\w+=/i);
+    const srcs = [...mail.html.matchAll(/\ssrc="([^"]*)"/gi)].map(([, src]) => src);
+    expect(srcs).toEqual(["https://heimdall.example/heimdall-logo.png"]);
   });
 });
 
@@ -62,6 +64,6 @@ it("the outbox hands both forms to the mailer, with the token only after #", asy
   send({ to: "ann@example.com", ...passwordResetEmail(link("reset-password", "abc")) });
   expect(sent).toHaveLength(1);
   for (const form of [sent[0]!.text, sent[0]!.html!]) {
-    for (const [url] of form.matchAll(/https:\/\/[^\s"<]+/g)) expect(url).toBe("https://heimdall.example/reset-password#token=abc");
+    for (const [url] of form.matchAll(/https:\/\/[^\s"<]+/g)) expect(["https://heimdall.example/reset-password#token=abc", "https://heimdall.example/heimdall-logo.png"]).toContain(url);
   }
 });
