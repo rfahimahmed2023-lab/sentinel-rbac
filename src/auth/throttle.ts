@@ -1,4 +1,4 @@
-import { eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { Database, Transaction } from "../db/client.js";
 import { loginAttempts, rateLimits } from "../db/schema/index.js";
 import type { AccessClaims } from "./access-token.js";
@@ -76,6 +76,16 @@ export async function finishAttempt(tx: Transaction, attemptId: string, failureR
     .update(loginAttempts)
     .set({ succeeded: failureReason === null, failureReason })
     .where(eq(loginAttempts.id, attemptId));
+}
+
+/**
+ * Releases an unfinished attempt when an unexpected server error aborts sign-in, so a transient
+ * server failure never counts toward the user's brute-force lockout.
+ */
+export async function cancelAttempt(db: Database, attemptId: string): Promise<void> {
+  await db
+    .delete(loginAttempts)
+    .where(and(eq(loginAttempts.id, attemptId), eq(loginAttempts.failureReason, "unfinished")));
 }
 
 /** Allows `limit` calls per window for a key, across all app instances. Throws 429 beyond that. */

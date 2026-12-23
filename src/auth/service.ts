@@ -17,9 +17,15 @@ import { type AccessDenied, AppError, hidden, invalidCredentials, invalidLink, n
 import type { LeakCheck } from "./leaked-passwords.js";
 import { hashNewPassword, hashPassword, verifyPassword } from "./password.js";
 import { findSession, hashToken, revokeAllSessions, revokeSession, rotateRefreshToken, startSession } from "./sessions.js";
-import { beginAttempt, finishAttempt, limitRate, limitRateByIp } from "./throttle.js";
+import { beginAttempt, cancelAttempt, finishAttempt, limitRate, limitRateByIp } from "./throttle.js";
 import { audit, auditedTransaction, auditEverywhere, companiesOf, recordDenial, type RequestInfo } from "./trail.js";
 import { generateRecoveryCodes, normalizeRecoveryCode, verifyWebAuthnAssertion, verifyWebAuthnEnrollment } from "./webauthn.js";
+
+/** True when PostgreSQL reports 42P01 (undefined_table), e.g. before a new migration has run. */
+function isMissingRelationError(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "42P01" || e?.cause?.code === "42P01";
+}
 
 const HOUR = 60 * 60;
 const RESET_LINK_SECONDS = 5 * 60;
@@ -162,59 +168,72 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
     };
   }
 
+  async function enrolledCredentialIds(userId: string): Promise<string[]> {
+    try {
+      const rows = await db.select({ credentialId: userBiometrics.credentialId })
+        .from(userBiometrics)
+        .where(eq(userBiometrics.userId, userId));
+      return rows.map((row) => row.credentialId);
+    } catch (err) {
+      if (isMissingRelationError(err)) return [];
+      throw err;
+    }
+  }
+
   async function signIn(
     credentials: { email: string; password: string }, request: RequestInfo, verificationToken?: string,
   ): Promise<SignedIn | LoginChallenge> {
     const { email, password } = credentials;
     const info = seenAs(email, request);
     const attempt = await beginAttempt(db, { email, ip: info.ip, userAgent: info.userAgent }, { neverLock: isDemo(email) });
-    const [user] = await db.select().from(users).where(eq(users.email, email));
-    const matches = await verifyPassword(user?.passwordHash, password);
+    try {
+      const [user] = await db.select().from(users).where(eq(users.email, email));
+      const matches = await verifyPassword(user?.passwordHash, password);
 
-    const problem =
-      !user ? "unknown_email"
-      : !matches ? "wrong_password"
-      : user.status !== "active" ? "user_disabled"
-      : !user.emailVerifiedAt && !verificationToken ? "email_not_verified"
-      : null;
+      const problem =
+        !user ? "unknown_email"
+        : !matches ? "wrong_password"
+        : user.status !== "active" ? "user_disabled"
+        : !user.emailVerifiedAt && !verificationToken ? "email_not_verified"
+        : null;
 
-    if (!user || problem) {
-      const sendMail = await db.transaction(async (tx) => {
-        await finishAttempt(tx, attempt.attemptId, problem);
-        const mail = user && problem === "email_not_verified" ? await sendVerification(tx, user) : undefined;
-        const failed = { action: "auth.login_failed", outcome: "failure", changes: { reason: problem } } as const;
-        const locked = {
-          action: "auth.login_locked", outcome: "denied", severity: "warning", changes: { seconds: attempt.locksFor },
-        } as const;
-        for (const event of attempt.locksFor > 0 ? [failed, locked] : [failed]) {
-          if (user) await auditEverywhere(tx, info, user.id, null, event);
-          else await audit(tx, info, null, null, { ...event, targetType: "login_attempt", targetId: attempt.attemptId });
+      if (!user || problem) {
+        const sendMail = await db.transaction(async (tx) => {
+          await finishAttempt(tx, attempt.attemptId, problem);
+          const mail = user && problem === "email_not_verified" ? await sendVerification(tx, user) : undefined;
+          const failed = { action: "auth.login_failed", outcome: "failure", changes: { reason: problem } } as const;
+          const locked = {
+            action: "auth.login_locked", outcome: "denied", severity: "warning", changes: { seconds: attempt.locksFor },
+          } as const;
+          for (const event of attempt.locksFor > 0 ? [failed, locked] : [failed]) {
+            if (user) await auditEverywhere(tx, info, user.id, null, event);
+            else await audit(tx, info, null, null, { ...event, targetType: "login_attempt", targetId: attempt.attemptId });
+          }
+          return mail;
+        });
+        sendMail?.();
+        // Safe to say: only someone with the right password gets here.
+        if (problem === "email_not_verified") {
+          throw new AppError(403, "email_not_verified", "Confirm your email address first. We have sent you a new link.");
         }
-        return mail;
-      });
-      sendMail?.();
-      // Safe to say: only someone with the right password gets here.
-      if (problem === "email_not_verified") {
-        throw new AppError(403, "email_not_verified", "Confirm your email address first. We have sent you a new link.");
+        throw invalidCredentials();
       }
-      throw invalidCredentials();
-    }
 
-    return db.transaction(async (tx) => {
-      if (verificationToken) {
-        const [used] = await tx.update(userTokens).set({ usedAt: new Date() })
-          .where(and(usableLink(verificationToken, "email_verification"), eq(userTokens.userId, user.id))).returning();
-        if (!used) throw invalidLink();
-        await tx.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, user.id));
-      }
-      await finishAttempt(tx, attempt.attemptId, null);
+      // Checked outside the transaction so an unapplied biometric migration degrades gracefully
+      // instead of aborting the transaction and returning HTTP 500.
+      const enrolled = !verificationToken && !isDemo(email) ? await enrolledCredentialIds(user.id) : [];
 
-      // If this user has enrolled biometrics (and is not a shared demo account), require hardware
-      // biometric assertion (or single-use recovery code) BEFORE issuing any session or tokens.
-      if (!verificationToken && !isDemo(email)) {
-        const enrolled = await tx.select({ credentialId: userBiometrics.credentialId })
-          .from(userBiometrics)
-          .where(eq(userBiometrics.userId, user.id));
+      return await db.transaction(async (tx) => {
+        if (verificationToken) {
+          const [used] = await tx.update(userTokens).set({ usedAt: new Date() })
+            .where(and(usableLink(verificationToken, "email_verification"), eq(userTokens.userId, user.id))).returning();
+          if (!used) throw invalidLink();
+          await tx.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, user.id));
+        }
+        await finishAttempt(tx, attempt.attemptId, null);
+
+        // If this user has enrolled biometrics (and is not a shared demo account), require hardware
+        // biometric assertion (or single-use recovery code) BEFORE issuing any session or tokens.
         if (enrolled.length > 0) {
           const rpId = new URL(appOrigin).hostname;
           const challenge = randomBytes(32).toString("base64url");
@@ -238,13 +257,18 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
             rpId,
             rpName: "Heimdall",
             user: { id: user.id, name: user.email, displayName: user.name },
-            allowCredentials: enrolled.map((row) => row.credentialId),
+            allowCredentials: enrolled,
           };
         }
-      }
 
-      return issueUserSession(tx, user.id, info, verificationToken);
-    });
+        return issueUserSession(tx, user.id, info, verificationToken);
+      });
+    } catch (err) {
+      if (!(err instanceof AppError)) {
+        await cancelAttempt(db, attempt.attemptId).catch(() => {});
+      }
+      throw err;
+    }
   }
 
   return {
@@ -427,11 +451,16 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
     /** True if the user already has at least one enrolled biometric device. */
     async hasEnrolledBiometrics(userId: string): Promise<boolean> {
-      const rows = await db.select({ id: userBiometrics.id })
-        .from(userBiometrics)
-        .where(eq(userBiometrics.userId, userId))
-        .limit(1);
-      return rows.length > 0;
+      try {
+        const rows = await db.select({ id: userBiometrics.id })
+          .from(userBiometrics)
+          .where(eq(userBiometrics.userId, userId))
+          .limit(1);
+        return rows.length > 0;
+      } catch (err) {
+        if (isMissingRelationError(err)) return false;
+        throw err;
+      }
     },
 
     // -------------------------------------------------------------- Password reset
@@ -772,14 +801,19 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
     /** Lists the user's registered biometric devices (public keys only; never raw scans). */
     async listBiometrics(claims: AccessClaims) {
-      return db.select({
-        id: userBiometrics.id,
-        deviceName: userBiometrics.deviceName,
-        createdAt: userBiometrics.createdAt,
-        lastUsedAt: userBiometrics.lastUsedAt,
-      }).from(userBiometrics)
-        .where(eq(userBiometrics.userId, claims.userId))
-        .orderBy(desc(userBiometrics.createdAt));
+      try {
+        return await db.select({
+          id: userBiometrics.id,
+          deviceName: userBiometrics.deviceName,
+          createdAt: userBiometrics.createdAt,
+          lastUsedAt: userBiometrics.lastUsedAt,
+        }).from(userBiometrics)
+          .where(eq(userBiometrics.userId, claims.userId))
+          .orderBy(desc(userBiometrics.createdAt));
+      } catch (err) {
+        if (isMissingRelationError(err)) return [];
+        throw err;
+      }
     },
 
     /**
@@ -897,11 +931,16 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
     /** Returns how many single-use recovery codes the user has left. */
     async recoveryCodeSummary(claims: AccessClaims) {
-      const rows = await db.select({ usedAt: userRecoveryCodes.usedAt })
-        .from(userRecoveryCodes)
-        .where(eq(userRecoveryCodes.userId, claims.userId));
-      const remaining = rows.filter((row) => !row.usedAt).length;
-      return { total: rows.length, remaining };
+      try {
+        const rows = await db.select({ usedAt: userRecoveryCodes.usedAt })
+          .from(userRecoveryCodes)
+          .where(eq(userRecoveryCodes.userId, claims.userId));
+        const remaining = rows.filter((row) => !row.usedAt).length;
+        return { total: rows.length, remaining };
+      } catch (err) {
+        if (isMissingRelationError(err)) return { total: 0, remaining: 0 };
+        throw err;
+      }
     },
 
     /** Replaces all existing recovery codes with 8 fresh Argon2id-hashed single-use codes. */
