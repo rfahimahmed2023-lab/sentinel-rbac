@@ -75,9 +75,10 @@ export async function runPlatformBiometric(options: BiometricChallenge): Promise
           { alg: -257, type: "public-key" },
         ],
         authenticatorSelection: {
-          authenticatorAttachment: "platform",
+          // "preferred" allows synced passkeys (iCloud Keychain / Google Password Manager) so enrolling
+          // once on Mac Touch ID also unlocks automatically with iPhone Face ID on the same Apple Account.
+          residentKey: "preferred",
           userVerification: "required",
-          residentKey: "discouraged",
         },
         attestation: "none",
         timeout: 60_000,
@@ -111,8 +112,10 @@ export async function runPlatformBiometric(options: BiometricChallenge): Promise
 }
 
 /**
- * Cryptographically proves possession of an already-registered biometric keypair via
+ * Cryptographically proves possession of an already-registered biometric passkey via
  * `navigator.credentials.get` (verified server-side against the user's stored SPKI public key).
+ * Omitting `transports` lets browsers use synced passkeys (Mac Touch ID <-> iPhone Face ID) as well
+ * as cross-device hybrid QR/Bluetooth verification.
  */
 export async function runPlatformBiometricAssertion(options: BiometricChallenge): Promise<{
   credentialId: string;
@@ -126,7 +129,6 @@ export async function runPlatformBiometricAssertion(options: BiometricChallenge)
   const allowCredentials: PublicKeyCredentialDescriptor[] = (options.allowCredentials ?? []).map((id) => ({
     id: fromBase64Url(id),
     type: "public-key",
-    transports: ["internal"],
   }));
 
   let credential: Credential | null;
