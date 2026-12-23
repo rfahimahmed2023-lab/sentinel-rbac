@@ -29,6 +29,19 @@ const DID: Record<string, string> = {
 /** Looks up only what the table itself holds, and not words such as "constructor". */
 const find = (table: Record<string, string>, key: unknown) => (Object.hasOwn(table, String(key)) ? table[String(key)] : undefined);
 
+/** Short plain-English title for what was attempted, safe for tables and cards. */
+export function eventActionTitle(event: Pick<AuditEvent, "action" | "changes">): string {
+  if (event.action === "access.denied") {
+    const { permission, reason } = event.changes;
+    const attempt = find(ATTEMPT, permission);
+    if (attempt) return `Tried to ${attempt}`;
+    const refused = find(REFUSED, reason);
+    if (refused) return refused.charAt(0).toUpperCase() + refused.slice(1);
+    return "Access denied";
+  }
+  return actionLabel(event.action);
+}
+
 /** One alert as a sentence. Only words from this file are used, and never text from the log itself. */
 export function alertText(event: AuditEvent, person: string): string {
   if (event.action === "access.denied") {

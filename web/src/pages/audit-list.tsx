@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useMembers, useSession } from "../api/context";
 import type { AuditEvent, Verification } from "../api/types";
-import { actionLabel, count, formatAgo, formatStamp, formatTime, shortId, visible } from "../lib/format";
+import { alertText, eventActionTitle } from "../lib/alerts";
+import { count, formatAgo, formatStamp, formatTime, shortId, visible } from "../lib/format";
 import { useWide } from "../lib/hooks";
 import { blockState } from "../shell/verify";
 import type { BlockState } from "../three/chain";
@@ -51,7 +52,7 @@ export function EventLine({ event, to, onOpen }: { event: AuditEvent; to?: strin
     <>
       <UserAvatar name={person} url={picture} />
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-semibold">{event.severity !== "info" && <><Dot tone={SEVERITY_TONE[event.severity]} /><span className="sr-only">Severity {event.severity}: </span></>}<span className="truncate">{actionLabel(event.action)}</span></span><span className="shrink-0 text-caption text-muted" title={formatTime(event.createdAt)}>{formatAgo(event.createdAt)}</span></span>
+        <span className="flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-semibold">{event.severity !== "info" && <><Dot tone={SEVERITY_TONE[event.severity]} /><span className="sr-only">Severity {event.severity}: </span></>}<span className="truncate">{eventActionTitle(event)}</span></span><span className="shrink-0 text-caption text-muted" title={formatTime(event.createdAt)}>{formatAgo(event.createdAt)}</span></span>
         <span className="flex flex-wrap items-center gap-x-3 text-cell text-muted"><span className="truncate">{person}</span><Outcome event={event} /><span className="data">#{event.sequence}</span></span>
       </span>
     </>
@@ -77,7 +78,7 @@ export function EventList({ events, selected, onOpen, check }: { events: AuditEv
             className={`h-[60px] cursor-pointer transition-colors duration-150 hover:bg-hover [&>td]:px-3 [&>td:first-child]:pl-6 [&>td:last-child]:pr-6 ${selected === event.sequence ? "bg-active" : ""}`}>
             <td>
               <span className="flex items-center gap-2.5">
-                <button type="button" className="min-h-11 min-w-0 truncate text-left font-semibold" onClick={(e) => { e.stopPropagation(); onOpen(event); }}>{actionLabel(event.action)}</button>
+                <button type="button" className="min-h-11 min-w-0 truncate text-left font-semibold" onClick={(e) => { e.stopPropagation(); onOpen(event); }}>{eventActionTitle(event)}</button>
                 {event.outcome !== "success"
                   ? <Badge tone={OUTCOME_TONE[event.outcome]}><span className="capitalize">{event.outcome}</span></Badge>
                   : event.severity !== "info" && <span title={`Severity: ${event.severity}`}><Dot tone={SEVERITY_TONE[event.severity]} /><span className="sr-only">Severity {event.severity}</span></span>}
@@ -108,7 +109,7 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
   const { demo } = useSession();
   const steps = [
     { label: "Actor", main: person, more: company },
-    { label: "Action", main: actionLabel(event.action), more: event.action },
+    { label: "Action", main: eventActionTitle(event), more: event.action },
     { label: "Resource", main: event.targetType ? visible(event.targetType.replaceAll("_", " ")) : "None", more: event.targetId ? shortId(event.targetId) : "" },
   ];
   return (
@@ -118,6 +119,9 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
           <Badge tone={SEVERITY_TONE[event.severity]}><span className="capitalize">{event.severity}</span></Badge>
           <Badge tone={OUTCOME_TONE[event.outcome]}><span className="capitalize">{event.outcome}</span></Badge>
           <Badge><span className="data">{formatStamp(event.createdAt)}</span></Badge>
+        </div>
+        <div className={`rounded-card border px-4 py-3.5 text-cell font-semibold ${event.outcome === "success" ? "border-line bg-active/50 text-ink" : "border-threat/30 bg-threat/10 text-ink"}`}>
+          {alertText(event, person)}
         </div>
         <ol className="grid gap-2 sm:grid-cols-[1fr_16px_1fr_16px_1fr] sm:items-center">
           {steps.flatMap(({ label, main, more }, i) => [
