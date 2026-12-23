@@ -9,7 +9,7 @@ import { LottieIndicator } from "../brand/lottie-indicator";
 import { ACTION_NAMES, actionLabel, CATEGORIES, type Category, count, formatAgo, isAlert, isError, shortHash } from "../lib/format";
 import { useMediaQuery, usePageTitle, useWide } from "../lib/hooks";
 import { useFlat } from "../lib/motion";
-import { briefly, simulateTamper } from "../lib/tamper";
+import { briefly, simulateTamper, type TamperReport } from "../lib/tamper";
 import { blockState, explain, useVerify } from "../shell/verify";
 import { Chain, type ChainBlock, FlatChain, SWEEP_STEP } from "../three/chain";
 import { Accent, chipControl, FilterChip, PageHeader, Rolling, Segments } from "../ui/bits";
@@ -43,6 +43,7 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState<AuditEvent | null>(null);
+  const [forged, setForged] = useState<(TamperReport & { run: string; shown: boolean }) | null>(null);
   const members = useMembers().data?.members ?? [];
   const check = useVerify().check;
   const chain = useRef<HTMLDivElement>(null);
@@ -97,7 +98,7 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
   return (
     <div className="space-y-8 md:space-y-10">
       <PageHeader title={TITLE}>{data ? summary(check?.result, loaded.filter(isError).length, loaded.length, hasNextPage) : "Loading the newest events."}</PageHeader>
-      <div ref={chain} className="scroll-mt-24"><ChainPanel selected={inspected?.sequence ?? null} onSelect={setOpen} /></div>
+      <div ref={chain} className="scroll-mt-24"><ChainPanel selected={inspected?.sequence ?? null} onSelect={setOpen} forged={forged} setForged={setForged} /></div>
 
       <section aria-label="Event stream" className="space-y-5">
         <div className="relative flex flex-wrap items-center justify-between gap-3">
@@ -140,7 +141,7 @@ function AuditLog({ mayExport }: { mayExport: boolean }) {
           </div>
         )}
       </section>
-      {inspected && <EventInspector event={inspected} company={company?.name ?? ""} onClose={close} />}
+      {inspected && <EventInspector event={inspected} company={company?.name ?? ""} onClose={close} tamper={forged?.shown ? forged : null} verification={check?.result} />}
     </div>
   );
 }
@@ -186,7 +187,9 @@ const DateInput = ({ label, value, onChange }: { label: string; value: string; o
     onClick={(event) => { try { event.currentTarget.showPicker(); } catch { /* Not every browser has it. The field still takes typing. */ } }} />
 );
 
-function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect: (event: AuditEvent) => void }) {
+type ForgedRun = TamperReport & { run: string; shown: boolean };
+
+function ChainPanel({ selected, onSelect, forged, setForged }: { selected: number | null; onSelect: (event: AuditEvent) => void; forged: ForgedRun | null; setForged: (next: ForgedRun | null) => void }) {
   const wide = useWide();
   const roomy = useMediaQuery("(min-width: 1280px)");
   const { data: events, error: loadError, refetch } = useLatestEvents(10);
@@ -213,13 +216,12 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
 
   // The simulation colours the drawing only. The result of the last real check stays as it is.
   const { flat } = useFlat();
-  const [forged, setForged] = useState<{ at: number; ms: number; run: string; shown: boolean } | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
-  const simulating = forged !== null && blocks.some(({ event }) => event.sequence === forged.at);
-  if (simulating) for (const block of blocks) block.state = block.event.sequence < forged.at ? "verified" : block.event.sequence === forged.at ? "broken" : "suspect";
+  const simulating = forged !== null && blocks.some(({ event }) => event.sequence === forged.caughtAt);
+  if (simulating) for (const block of blocks) block.state = block.event.sequence < forged.caughtAt ? "verified" : block.event.sequence === forged.caughtAt ? "broken" : "suspect";
   useEffect(() => {
     if (!forged || forged.shown) return;
-    const wave = flat ? 0 : (blocks.findIndex(({ event }) => event.sequence === forged.at) + 1) * SWEEP_STEP * 1000 + 150;
+    const wave = flat ? 0 : (blocks.findIndex(({ event }) => event.sequence === forged.caughtAt) + 1) * SWEEP_STEP * 1000 + 150;
     const timer = setTimeout(() => setForged({ ...forged, shown: true }), wave);
     return () => clearTimeout(timer);
   }, [forged, flat]); // eslint-disable-line -- the drawing does not change while the wave runs
@@ -228,8 +230,8 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
     const events = blocks.map(({ event }) => event);
     const target = events.find((event) => event.sequence === selected) ?? events[Math.floor(events.length * 0.55)]!;
     try {
-      const { caughtAt, ms } = await simulateTamper(events, target.sequence);
-      setForged({ at: caughtAt, ms, run: `simulation-${Date.now()}`, shown: false });
+      const report = await simulateTamper(events, target.sequence);
+      setForged({ ...report, run: `simulation-${Date.now()}`, shown: false });
     } catch (error) { setFailed(error); }
   }
   const Drawing = wide ? Chain : FlatChain;
@@ -248,8 +250,8 @@ function ChainPanel({ selected, onSelect }: { selected: number | null; onSelect:
           <div className="min-w-0">
             {simulating && !pending ? (
               <>
-                <h2 className={`text-section ${forged.shown ? "text-threat" : ""}`}>{forged.shown ? <>Tamper detected: Hash mismatch caught at #{forged.at} in {briefly(forged.ms)}</> : "Simulating a forged event"}</h2>
-                <p className="max-w-[80ch] text-cell text-muted">This is a simulation. One copied event was altered, and SHA-256 was run over the copies until a hash no longer matched. {result ? `The real chain: ${result.title.toLowerCase()}.` : "The real chain has not been checked yet."}</p>
+                <h2 className={`text-section ${forged.shown ? "text-threat" : ""}`}>{forged.shown ? <>Tamper detected: Hash mismatch caught at #{forged.caughtAt} in {briefly(forged.ms)}</> : "Simulating a forged event"}</h2>
+                <p className="max-w-[80ch] text-cell text-muted">In this browser simulation, Event #{forged.caughtAt}’s <strong className="font-semibold text-ink">{forged.field}</strong> was secretly changed from <strong className="font-semibold text-ink capitalize">{forged.originalValue}</strong> to <strong className="font-semibold text-threat capitalize">{forged.forgedValue}</strong>, breaking its SHA-256 fingerprint. Select Event #{forged.caughtAt} to inspect what changed. {result ? `The real chain: ${result.title.toLowerCase()}.` : "The real chain has not been checked yet."}</p>
               </>
             ) : (
               <>

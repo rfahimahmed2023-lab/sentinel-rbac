@@ -1,10 +1,11 @@
-import { ArrowRight, Check } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, ShieldAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useMembers, useSession } from "../api/context";
 import type { AuditEvent, Verification } from "../api/types";
 import { alertText, eventActionTitle } from "../lib/alerts";
-import { count, formatAgo, formatStamp, formatTime, shortId, visible } from "../lib/format";
+import { count, formatAgo, formatStamp, formatTime, shortHash, shortId, visible } from "../lib/format";
+import type { TamperReport } from "../lib/tamper";
 import { useWide } from "../lib/hooks";
 import { blockState } from "../shell/verify";
 import type { BlockState } from "../three/chain";
@@ -103,10 +104,20 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 const Id = ({ value, label }: { value: string | null; label: string }) => value
   ? <span className="flex items-center gap-1"><span className="data min-w-0 [overflow-wrap:anywhere]">{visible(value)}</span><CopyText text={value} label={label} /></span> : <span className="text-faint">None</span>;
 
-/** Everything the chain recorded about one event. */
-export function EventInspector({ event, company, onClose }: { event: AuditEvent; company: string; onClose: () => void }) {
+const REAL_REASON: Record<string, string> = {
+  content_changed: "Someone edited this event’s saved details directly in the database after it was recorded, so its SHA-256 fingerprint no longer matches.",
+  link_broken: "This event’s link to the previous event was altered, breaking the chain of custody.",
+  event_missing: "An event right before this one was deleted from the log, leaving a gap in the sequence.",
+  anchor_mismatch: "The database history no longer matches the signed external anchor stored outside the database.",
+};
+
+/** Everything the chain recorded about one event, including plain-English tamper diagnosis if broken. */
+export function EventInspector({ event, company, onClose, tamper = null, verification }: { event: AuditEvent; company: string; onClose: () => void; tamper?: TamperReport | null; verification?: Verification | undefined }) {
   const person = usePeople()(event);
   const { demo } = useSession();
+  const isSimulatedBreak = tamper?.caughtAt === event.sequence;
+  const isSimulatedDownstream = tamper !== null && event.sequence > tamper.caughtAt;
+  const realBreak = verification && !verification.valid && verification.brokenAtSequence === event.sequence ? verification : null;
   const steps = [
     { label: "Actor", main: person, more: company },
     { label: "Action", main: eventActionTitle(event), more: event.action },
@@ -116,10 +127,61 @@ export function EventInspector({ event, company, onClose }: { event: AuditEvent;
     <Modal title={`Event ${event.sequence}`} shape="proof" onClose={onClose}>
       <ModalBody className="space-y-9 pb-safe">
         <div className="flex flex-wrap gap-2">
+          {isSimulatedBreak && <Badge tone="threat">Tampered (Simulation)</Badge>}
+          {realBreak && <Badge tone="threat">Tampering Detected</Badge>}
+          {isSimulatedDownstream && <Badge tone="gold">In doubt (after #{tamper!.caughtAt})</Badge>}
           <Badge tone={SEVERITY_TONE[event.severity]}><span className="capitalize">{event.severity}</span></Badge>
           <Badge tone={OUTCOME_TONE[event.outcome]}><span className="capitalize">{event.outcome}</span></Badge>
           <Badge><span className="data">{formatStamp(event.createdAt)}</span></Badge>
         </div>
+        {isSimulatedBreak && tamper && (
+          <div role="alert" className="space-y-4 rounded-card border border-threat/40 bg-threat/10 p-4 text-cell">
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="mt-0.5 size-5 shrink-0 text-threat" aria-hidden />
+              <div className="space-y-1">
+                <p className="font-semibold text-threat">What was tampered with in Event #{event.sequence}</p>
+                <p className="text-ink">
+                  In this simulation, someone secretly changed this event’s <strong className="font-semibold">{tamper.field}</strong> from{" "}
+                  <strong className="font-semibold capitalize">{tamper.originalValue}</strong> to{" "}
+                  <strong className="font-semibold text-threat capitalize">{tamper.forgedValue}</strong> after it was logged.{" "}
+                  Because Heimdall seals every event with a SHA-256 digital fingerprint, changing even one word produced a completely different hash and exposed the edit immediately.
+                </p>
+                <p className="text-caption text-muted">Safe browser simulation only — the real record on the server was not modified.</p>
+              </div>
+            </div>
+            <div className="grid gap-2 rounded-control border border-threat/25 bg-panel/80 p-3 text-caption sm:grid-cols-2">
+              <div><span className="block text-muted">Original {tamper.field} (authentic)</span><span className="font-semibold text-verified capitalize">{tamper.originalValue}</span></div>
+              <div><span className="block text-muted">Forged {tamper.field} (tampered)</span><span className="font-semibold text-threat capitalize">{tamper.forgedValue}</span></div>
+              <div><span className="block text-muted">Expected SHA-256 fingerprint</span><span className="data text-verified">{shortHash(tamper.expectedHash)}</span></div>
+              <div><span className="block text-muted">Tampered SHA-256 fingerprint</span><span className="data text-threat">{shortHash(tamper.actualHash)}</span></div>
+            </div>
+          </div>
+        )}
+        {isSimulatedDownstream && tamper && (
+          <div role="status" className="flex items-start gap-3 rounded-card border border-gold/40 bg-gold/10 p-4 text-cell">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-gold" aria-hidden />
+            <p className="text-ink">
+              Event #{event.sequence} itself was not edited, but it is marked <strong className="font-semibold">In doubt</strong> because it chains directly after tampered <strong className="font-semibold">Event #{tamper.caughtAt}</strong>. Once an earlier record is altered, every later link in the chain can no longer be trusted.
+            </p>
+          </div>
+        )}
+        {realBreak && (
+          <div role="alert" className="space-y-3 rounded-card border border-threat/40 bg-threat/10 p-4 text-cell">
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="mt-0.5 size-5 shrink-0 text-threat" aria-hidden />
+              <div className="space-y-1">
+                <p className="font-semibold text-threat">Why Event #{event.sequence} failed verification</p>
+                <p className="text-ink">{(realBreak.reason && REAL_REASON[realBreak.reason]) ?? "The cryptographic fingerprint of this event no longer matches what was originally recorded."}</p>
+              </div>
+            </div>
+            {realBreak.expectedHash && (
+              <div className="grid gap-2 rounded-control border border-threat/25 bg-panel/80 p-3 text-caption sm:grid-cols-2">
+                <div><span className="block text-muted">Expected SHA-256 fingerprint</span><span className="data text-verified">{shortHash(realBreak.expectedHash)}</span></div>
+                <div><span className="block text-muted">Found in database</span><span className="data text-threat">{realBreak.actualHash ? shortHash(realBreak.actualHash) : "Missing"}</span></div>
+              </div>
+            )}
+          </div>
+        )}
         <div className={`rounded-card border px-4 py-3.5 text-cell font-semibold ${event.outcome === "success" ? "border-line bg-active/50 text-ink" : "border-threat/30 bg-threat/10 text-ink"}`}>
           {alertText(event, person)}
         </div>
