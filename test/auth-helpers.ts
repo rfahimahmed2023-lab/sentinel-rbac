@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { createAuditService } from "../src/audit/service.js";
 import { createAuthService } from "../src/auth/service.js";
 import { createApp } from "../src/http/app.js";
 import type { Mail } from "../src/mail.js";
@@ -13,7 +14,9 @@ const outbox: Mail[] = [];
 export function buildApp(minimumResponseMs: number) {
   const shared = { db, appOrigin: ORIGIN, mailer: { send: async (mail: Mail) => { outbox.push(mail); } } };
   const auth = createAuthService({ ...shared, jwtKey, minimumResponseMs });
-  return createApp({ auth, orgs: createOrganizationService(shared), appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")! });
+  const orgs = createOrganizationService(shared);
+  const audit = createAuditService({ db });
+  return createApp({ auth, orgs, audit, appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")! });
 }
 export const app = buildApp(0);
 

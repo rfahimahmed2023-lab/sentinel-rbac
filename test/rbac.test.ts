@@ -64,6 +64,9 @@ const MATRIX: Record<string, SystemRole[]> = {
   "GET /invitations": ["owner", "admin"],
   "POST /invitations": ["owner", "admin"],
   "DELETE /invitations/:id": ["owner", "admin"],
+  "GET /audit-events": ["owner", "admin", "auditor"],
+  "POST /audit-events/verify": ["owner", "admin", "auditor"],
+  "POST /audit-events/export": ["owner", "admin", "auditor"],
 };
 const STEP_UP = ["POST /transfer-ownership", "PUT /members/:id/roles", "PATCH /members/:id", "DELETE /members/:id", "POST /invitations"];
 
@@ -76,7 +79,7 @@ const call = (by: Browser, base: string, { method, path }: (typeof calls)[number
 
 describe("deny by default", () => {
   it("has every company route in the permission matrix, and no route outside the guarded table", () => {
-    const table = companyRoutes(undefined as never);
+    const table = companyRoutes(undefined as never, undefined as never);
     expect(table.map((r) => `${r.method} ${r.path}`).sort()).toEqual(Object.keys(MATRIX).sort());
     expect(table.filter((r) => r.stepUp).map((r) => `${r.method} ${r.path}`).sort()).toEqual([...STEP_UP].sort());
     const registered = app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/v1/orgs/:orgId"))

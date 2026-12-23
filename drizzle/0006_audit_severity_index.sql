@@ -1,0 +1,1 @@
+CREATE INDEX "audit_events_org_severity_time_idx" ON "audit_events" USING btree ("organization_id","severity","created_at");

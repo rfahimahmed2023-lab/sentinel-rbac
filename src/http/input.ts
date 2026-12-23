@@ -21,4 +21,7 @@ function validated<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
 
 export const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> =>
   validated(schema, await c.req.json().catch(() => undefined));
-export const query = <T extends z.ZodType>(c: Context, schema: T): z.infer<T> => validated(schema, c.req.query());
+/** A parameter sent twice stays a list and fails validation, so nobody can hide a second value behind the first. */
+export const query = <T extends z.ZodType>(c: Context, schema: T): z.infer<T> =>
+  validated(schema, Object.fromEntries(
+    Object.entries(c.req.queries()).map(([name, values]) => [name, values?.length === 1 ? values[0] : values])));

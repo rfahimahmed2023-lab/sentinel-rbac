@@ -42,6 +42,7 @@ export const auditEvents = pgTable(
     index("audit_events_org_time_idx").on(t.organizationId, t.createdAt, t.id),
     index("audit_events_org_actor_time_idx").on(t.organizationId, t.actorUserId, t.createdAt),
     index("audit_events_org_action_time_idx").on(t.organizationId, t.action, t.createdAt),
+    index("audit_events_org_severity_time_idx").on(t.organizationId, t.severity, t.createdAt),
     check("audit_events_action_format", sql`${t.action} ~ '^[a-z_]+([.][a-z_]+)+$'`),
     check("audit_events_actor_matches_type", sql`(${t.actorType} = 'user') = (${t.actorUserId} is not null)`),
     pgPolicy("audit_events_select", {

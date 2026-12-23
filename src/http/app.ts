@@ -4,6 +4,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import type { AuditService } from "../audit/service.js";
 import type { AccessClaims } from "../auth/access-token.js";
 import { AccessDenied, AppError, forbidden, notFound, notSignedIn } from "../auth/errors.js";
 import type { AuthService, SignedIn } from "../auth/service.js";
@@ -41,11 +42,12 @@ const schemas = {
 export interface AppOptions {
   auth: AuthService;
   orgs: OrganizationService;
+  audit: AuditService;
   appOrigin: string;
   clientIp: (c: Context) => string;
 }
 
-export function createApp({ auth, orgs, appOrigin, clientIp }: AppOptions) {
+export function createApp({ auth, orgs, audit, appOrigin, clientIp }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Any request with a side effect must come from the dashboard's own pages. Together with
@@ -102,7 +104,10 @@ export function createApp({ auth, orgs, appOrigin, clientIp }: AppOptions) {
   }
 
   app.use(secureHeaders());
-  app.use(cors({ origin: appOrigin, credentials: true, maxAge: 600, exposeHeaders: ["Retry-After", "X-Request-Id"] }));
+  app.use(cors({
+    origin: appOrigin, credentials: true, maxAge: 600,
+    exposeHeaders: ["Retry-After", "X-Request-Id", "Content-Disposition", "X-Event-Count"],
+  }));
   app.use(bodyLimit({ maxSize: 64 * 1024 }));
   app.use(async (c, next) => {
     c.set("info", {
@@ -176,7 +181,7 @@ export function createApp({ auth, orgs, appOrigin, clientIp }: AppOptions) {
   const orgRoutes = new Hono<AppEnv>().use(signedIn);
   orgRoutes.post("/", async (c) =>
     c.json(await orgs.create(c.var.claims, (await body(c, schemas.createCompany)).name, c.var.info), 201));
-  for (const route of companyRoutes(orgs)) {
+  for (const route of companyRoutes(orgs, audit)) {
     orgRoutes.on(route.method, `/:orgId${route.path === "/" ? "" : route.path}`, guard(route));
   }
 

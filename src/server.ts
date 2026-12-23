@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { createAuditService } from "./audit/service.js";
 import { createAuthService } from "./auth/service.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
@@ -18,6 +19,7 @@ const shared = { db, mailer: consoleMailer, appOrigin: config.APP_ORIGIN };
 const app = createApp({
   auth: createAuthService({ ...shared, jwtKey: config.JWT_SECRET }),
   orgs: createOrganizationService(shared),
+  audit: createAuditService({ db }),
   appOrigin: config.APP_ORIGIN,
   clientIp: (c) =>
     clientIp(getConnInfo(c).remote.address ?? "0.0.0.0", c.req.header("x-forwarded-for"), config.TRUSTED_PROXIES),

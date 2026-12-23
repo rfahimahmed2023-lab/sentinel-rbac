@@ -43,6 +43,20 @@
       "when": 1798001991467,
       "tag": "0005_last_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798002813550,
+      "tag": "0006_audit_severity_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798002814228,
+      "tag": "0007_audit_verifier",
+      "breakpoints": true
     }
   ]
 }

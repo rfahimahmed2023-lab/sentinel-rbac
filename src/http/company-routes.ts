@@ -1,7 +1,10 @@
 import type { Context } from "hono";
 import { z } from "zod";
+import { exportFile } from "../audit/export.js";
+import type { AuditService } from "../audit/service.js";
 import { hidden } from "../auth/errors.js";
 import type { Permission } from "../db/permissions.js";
+import { auditSeverity } from "../db/schema/index.js";
 import type { OrganizationService } from "../orgs/service.js";
 import type { AppEnv } from "./app.js";
 import { body, email, query, shortText } from "./input.js";
@@ -19,7 +22,29 @@ export interface CompanyRoute {
   handle: (c: Context<AppEnv>) => Promise<Response>;
 }
 
+/** Plain dates are refused, because they leave the time zone open. */
+const moment = z.iso.datetime({ offset: true }).transform((text) => new Date(text))
+  .pipe(z.date().min(new Date("2000-01-01")).max(new Date("2100-01-01")));
+
+const auditFilters = {
+  action: z.string().max(100).regex(/^[a-z_]+([.][a-z_]+)+$/, "Use a full action name such as members.removed").optional(),
+  actorId: z.uuid().optional(),
+  severity: z.enum(auditSeverity.enumValues).optional(),
+  /** Included. */
+  from: moment.optional(),
+  /** Not included, so back-to-back ranges never share an event. */
+  to: moment.optional(),
+};
+const inOrder = ({ from, to }: { from?: Date | undefined; to?: Date | undefined }) => !from || !to || from < to;
+const orderError = { path: ["from"], message: "Must be before to" };
+
 const schemas = {
+  auditPage: z.strictObject({
+    ...auditFilters,
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    cursor: z.string().regex(/^\d{1,16}_\d{1,15}$/, "Use the next value of the previous page").optional(),
+  }).refine(inOrder, orderError),
+  auditExport: z.strictObject({ ...auditFilters, format: z.enum(["json", "csv"]) }).refine(inOrder, orderError),
   company: z.strictObject({ name: shortText }),
   transfer: z.strictObject({ membershipId: z.uuid() }),
   roles: z.strictObject({
@@ -41,7 +66,7 @@ function id(c: Context, name: string): string {
   return parsed.data;
 }
 
-export function companyRoutes(orgs: OrganizationService): CompanyRoute[] {
+export function companyRoutes(orgs: OrganizationService, audit: AuditService): CompanyRoute[] {
   const done = (c: Context) => c.body(null, 204);
   return [
     { method: "GET", path: "/", permission: "org.read",
@@ -87,6 +112,21 @@ export function companyRoutes(orgs: OrganizationService): CompanyRoute[] {
       handle: async (c) => {
         await orgs.cancelInvitation(c.var.company, id(c, "id"), c.var.info);
         return done(c);
+      } },
+
+    { method: "GET", path: "/audit-events", permission: "audit.read",
+      handle: async (c) => {
+        const { limit, cursor, ...filters } = query(c, schemas.auditPage);
+        return c.json(await audit.list(c.var.company, filters, { limit, cursor }));
+      } },
+    // These two write to the log themselves, so they are POST: a link or a prefetch cannot trigger them.
+    { method: "POST", path: "/audit-events/verify", permission: "audit.read",
+      handle: async (c) => c.json(await audit.verify(c.var.company, c.var.info)) },
+    { method: "POST", path: "/audit-events/export", permission: "audit.export",
+      handle: async (c) => {
+        const { format, ...filters } = await body(c, schemas.auditExport);
+        const file = exportFile(format, await audit.startExport(c.var.company, filters, format, c.var.info));
+        return c.body(file.stream, 200, file.headers);
       } },
   ];
 }

@@ -1,7 +1,8 @@
 # sentinel-rbac
 
 The backend for a multi-company RBAC dashboard with a tamper-evident audit log. Built so far: the database
-foundation (module 1), authentication (module 2), and roles, members and invitations (module 3). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
+foundation (module 1), authentication (module 2), roles, members and invitations (module 3), and audit log search,
+verification and export (module 4). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
 
 ## Run it
 
@@ -32,12 +33,16 @@ npm run dev          # API on http://localhost:3000, emails printed in the termi
 | `src/auth/throttle.ts` | Progressive lockout and rate limits |
 | `src/auth/trail.ts` | Writes events and refused attempts to the right audit chain |
 | `drizzle/0005_last_owner.sql` | Database backstop: a company always keeps an active Owner |
+| `drizzle/0007_audit_verifier.sql` | The hash chain check |
+| `src/audit/service.ts` | Audit log search, verification and export, with their limits |
+| `src/audit/export.ts` | JSON and CSV files, and the protection against spreadsheet formulas |
 | `src/orgs/access.ts` | `outranks()`: the one rule for who may act on whom |
 | `src/orgs/service.ts` | Companies, members, role changes, invitations |
 | `src/http/company-routes.ts` | Every company route with the permission it needs |
 | `src/http/app.ts` | Auth routes, middleware and the guard on company routes |
 | `test/attacks.test.ts` | Replay, guessing, account discovery, cross-company and forged-token tests |
 | `test/rbac.test.ts` | Permission matrix, escalation, last Owner, step-up, kill-switch and invitation tests |
+| `test/audit.test.ts`, `test/audit-api.test.ts` | Tampering, audit access, search, export and CSV formula tests |
 
 To change the schema, edit `src/db/schema/`, run `npx drizzle-kit generate --name what_changed`, review the
 SQL and commit it. For grants, triggers or functions use `npx drizzle-kit generate --custom --name what_changed`.
@@ -84,9 +89,39 @@ All under `/v1/orgs/{orgId}`. "Password" means the request also needs a step-up 
 | `GET /invitations` | yes | yes | | | |
 | `POST /invitations` | yes | yes | | | yes |
 | `DELETE /invitations/{id}` | yes | yes | | | |
+| `GET /audit-events` | yes | yes | yes | | |
+| `POST /audit-events/verify` | yes | yes | yes | | |
+| `POST /audit-events/export` | yes | yes | yes | | |
 
 An Admin can only act on people, and hand out roles, that rank below Admin. `{id}` is the membership id from
 `GET /members`, not the user id.
+
+### Audit log
+
+`GET /audit-events` returns `{ events, next }`, newest first. Send `next` back as `cursor` for the following page.
+
+| Parameter | Meaning |
+| --- | --- |
+| `action` | One full action name, such as `members.removed` |
+| `actorId` | The user id of the person who acted |
+| `severity` | `info`, `warning` or `critical` |
+| `from`, `to` | Times with a zone, such as `2026-12-01T00:00:00Z`. `from` is included, `to` is not |
+| `limit` | 1 to 100, normally 50 |
+
+`POST /audit-events/export` takes the same filters in a JSON body, plus `"format": "json"` or `"csv"`.
+
+`POST /audit-events/verify` recomputes the whole chain and returns one of:
+
+```json
+{ "valid": true, "verifiedCount": 128, "headHash": "..." }
+{ "valid": false, "brokenAtSequence": 42, "reason": "content_changed", "expectedHash": "...", "actualHash": "..." }
+```
+
+| `reason` | Meaning |
+| --- | --- |
+| `content_changed` | The event was edited, even if the attacker recomputed its own hash |
+| `event_missing` | The event was deleted. `actualHash` is null. `expectedHash` is null if the event after it is gone too |
+| `unexpected_event` | An event is there that the chain never recorded |
 
 To add a route, add a row to `src/http/company-routes.ts` and to the matrix in `test/rbac.test.ts`. A row without a
 permission does not compile, and a row missing from the matrix fails the tests.
@@ -107,7 +142,7 @@ sign-in happens before a company is known. Reach other people's `users` rows onl
 
 **The audit log is append-only and tamper-evident.** The app may only insert and read. A trigger assigns the
 sequence, time, previous hash and SHA-256 hash, so callers cannot forge them. `verifyAuditChain()` detects
-edited, removed and cut-off events.
+edited, removed and cut-off events and names the first one.
 
 *Limit:* a database superuser or the owner role could rewrite a whole chain and its recorded head. Detecting that
 needs the head hash copied somewhere they cannot write, which belongs to the audit module. Deleting old events
@@ -170,5 +205,23 @@ has an account and skip their consent. A link works once, for 7 days, for the in
 **Every change and every refused attempt is logged,** refusals as `access.denied` in the caller's own company. After
 100 refusals in 15 minutes a user's further refused requests get 429 and are not logged, so nobody can bury real events.
 Input that fails validation (400) is not logged.
+
+**Audit queries cannot overload the database.** Pages hold at most 100 events and cost the same however deep they are.
+Each query stops after 5 seconds and a chain check after 30. One person can read 120 pages a minute, run 20 checks in
+10 minutes and 20 exports an hour, and a company runs one check at a time.
+
+*Limit:* a check reads the whole chain. It took 3.3 seconds for 200,000 events on a small test machine, so at roughly
+1.8 million events it would reach the 30 seconds and need to become a background job.
+
+**Every check and export is in the audit log.** A broken chain writes a critical `audit.chain_broken` event. An export is
+logged before any data leaves, so an aborted download is on record too. Reading pages is not logged.
+
+**An export is complete or it fails.** Over 100,000 events it is refused, not cut short. `X-Event-Count` and the JSON
+header say how many events to expect. Access is checked again for every 1,000 events, so removing someone also stops a
+download that is running.
+
+**CSV cells cannot run as formulas.** A cell starting with `=`, `+`, `-`, `@`, their full-width forms, a tab or a line
+break, also after spaces, gets a leading apostrophe, and every cell is quoted. The JSON export keeps the exact values, so
+use that one as evidence.
 
 **Clean-up jobs are still needed** for `login_attempts` (personal data), expired `sessions` and `rate_limits`.
