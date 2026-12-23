@@ -52,7 +52,7 @@ function page(letter: Letter): string {
 <table ${TABLE}><tr><td style="padding-right:12px">${SHIELD}</td><td style="${SERIF};font-size:27px;line-height:34px;color:#0E1018">Heimdall</td></tr></table>
 <h1 style="margin:32px 0 12px;${SANS};font-size:25px;line-height:32px;font-weight:700;color:#0E1018;word-break:break-word">${title}</h1>
 <p style="margin:0 0 28px;${SANS};font-size:15px;line-height:24px;color:#3F4352;word-break:break-word">${body}</p>
-<table ${TABLE}><tr><td align="center" bgcolor="#0E1018" style="background-color:#0E1018;background-image:linear-gradient(100deg,#0E1018 50%,#85601F);border-radius:999px"><a href="${link}" target="_blank" style="display:inline-block;padding:14px 30px;${SANS};font-size:15px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:999px">${action}</a></td></tr></table>
+<table ${TABLE}><tr><td align="center" bgcolor="#C89B4B" style="background-color:#C89B4B;border:1px solid #B58636;border-radius:999px"><a href="${link}" target="_blank" style="display:inline-block;padding:14px 30px;${SANS};font-size:15px;line-height:20px;font-weight:700;color:#0E1018;text-decoration:none;border-radius:999px">${action}</a></td></tr></table>
 <p style="margin:20px 0 0;${SANS};font-size:14px;line-height:21px;color:#5F6373">${expiry}</p>
 <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #E4E0D8;${SANS};font-size:14px;line-height:21px;color:#5F6373">If the button does not work, copy this link into your browser:<br><a href="${link}" target="_blank" style="color:#7A5A1E;word-break:break-all">${link}</a></p>
 </td></tr>
@@ -86,5 +86,5 @@ export const confirmationEmail = (link: string) => email("Confirm your email add
 export const passwordResetEmail = (link: string) => email("Reset your password", {
   title: "Reset your password",
   body: "We received a request to reset the password of your Heimdall account. Your current password works until you choose a new one.",
-  action: "Reset Password", link, expiry: "This link works once, for 30 minutes.",
+  action: "Reset Password", link, expiry: "This link works once, for 5 minutes.",
 });

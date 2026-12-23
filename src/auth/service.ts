@@ -20,7 +20,7 @@ import { beginAttempt, finishAttempt, limitRate, limitRateByIp } from "./throttl
 import { audit, auditedTransaction, auditEverywhere, companiesOf, recordDenial, type RequestInfo } from "./trail.js";
 
 const HOUR = 60 * 60;
-const RESET_LINK_SECONDS = HOUR / 2;
+const RESET_LINK_SECONDS = 5 * 60;
 const VERIFY_LINK_SECONDS = 24 * HOUR;
 
 export interface SignedIn {

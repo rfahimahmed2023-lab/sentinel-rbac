@@ -107,7 +107,7 @@ export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const { onSubmit, busy, error, lockedFor } = useAuthSubmit(async () => { await api.open("/v1/auth/password/forgot", { email }); setSent(true); });
-  if (sent) return <CheckEmail email={email} what="a link to choose a new password. The link works for 30 minutes" />;
+  if (sent) return <CheckEmail email={email} what="a link to choose a new password. The link works for 5 minutes" />;
   return (
     <AuthCard title="Reset your password" intro="We will email you a link. This also works while your account is locked." footer={<TextLink to="/login">Back to sign in</TextLink>}>
       <form onSubmit={onSubmit} className="space-y-4">

@@ -6,7 +6,7 @@ const link = "https://heimdall.example/page#token=abc_DEF-123";
 const all = [
   ["invitation", invitationEmail("Bifrost Freight", link), "Accept Invitation", "7 days"],
   ["confirmation", confirmationEmail(link), "Confirm Email", "24 hours"],
-  ["password reset", passwordResetEmail(link), "Reset Password", "30 minutes"],
+  ["password reset", passwordResetEmail(link), "Reset Password", "5 minutes"],
 ] as const;
 const hostile = [
   `<script>alert(1)</script>`, `"><img src=x onerror=alert(1)>`, `' onmouseover='alert(1)`, `</title></h1><a href="https://evil.example">Sign in</a>`,
