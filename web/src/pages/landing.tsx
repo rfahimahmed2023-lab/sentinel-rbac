@@ -5,22 +5,25 @@ import { Link, useLocation } from "react-router";
 import { useSession } from "../api/context";
 import { PERMISSIONS, type SystemRole } from "../api/types";
 import { BrandLogo } from "../brand/brand-logo";
+import { BreachSandbox } from "../components/breach-sandbox";
 import { RoleInsignia } from "../brand/role-badge";
 import { HOME_TITLE } from "../lib/hooks";
+import { cue } from "../lib/sound";
 import { PERMISSION_INFO, ROLE_GRANTS, ROLE_ORDER } from "../lib/permissions";
 import { Aperture } from "../three/aperture";
 import { Accent, SLIDE } from "../ui/bits";
 import { buttonStyle } from "../ui/button";
 import { DemoButton } from "../ui/demo-button";
 import { PulseButton } from "../ui/pulse-button";
+import { SoundToggle } from "../ui/sound-toggle";
 import { ThemeToggle } from "../ui/theme-toggle";
 import { type Legal, LegalSheet } from "./legal";
 
-const SECTIONS = [["#architecture", "Architecture"], ["#roles", "Roles"], ["#security", "Security"]] as const;
+const SECTIONS = [["#breach", "Breach Test"], ["#architecture", "Architecture"], ["#roles", "Roles"], ["#security", "Security"]] as const;
 const TALL = "min-h-[52px]! rounded-full! text-body!";
 const LARGE = `${TALL} px-7!`;
 
-/** The page in front of the gate. It is the same for everyone and asks the API for nothing. */
+/** The page in front of the gate. It is the same for everyone, and asks the API for nothing until someone tries to breach it. */
 export function LandingPage() {
   useEffect(() => { document.title = HOME_TITLE; }, []);
   const { status } = useSession();
@@ -35,6 +38,7 @@ export function LandingPage() {
       <PillNav console={console} />
       <main id="main" tabIndex={-1} className="focus:outline-none">
         <Hero console={console} signedIn={status === "signed-in"} />
+        <BreachSandbox />
         <Roles />
         <Proofs />
         <section data-theme="dark" data-wall="dark" className="vault mx-3 mb-3 overflow-hidden rounded-[32px] px-6 py-20 text-center md:mx-6 md:py-28">
@@ -85,13 +89,14 @@ function PillNav({ console }: { console: string }) {
         <div className="hidden md:flex" onPointerLeave={() => setUnder(null)}>
           {SECTIONS.map(([to, label]) => (
             <a key={to} href={to} onPointerEnter={() => setUnder(to)} onFocus={() => setUnder(to)} onBlur={() => setUnder(null)} aria-current={section === to ? "location" : undefined}
-              className="relative isolate flex min-h-11 items-center rounded-full px-4 text-cell font-semibold text-ink">
+              className={`relative isolate flex min-h-11 items-center rounded-full px-4 text-cell font-semibold whitespace-nowrap text-ink ${to === "#breach" ? "max-lg:hidden" : ""}`}>
               <AnimatePresence>{at === to && <motion.span layoutId="nav" transition={SLIDE} exit={{ opacity: 0 }} className="liquid-pill-thumb" />}</AnimatePresence>{label}
             </a>
           ))}
         </div>
+        <SoundToggle className="rounded-full! text-ink!" />
         <ThemeToggle className="rounded-full! text-ink!" />
-        <Link to={console} className={buttonStyle("primary", "min-h-11! rounded-full! px-5! max-[400px]:px-3!")}>Launch Console</Link>
+        <Link to={console} className={buttonStyle("primary", "min-h-11! rounded-full! px-5! max-[400px]:px-4!")}><span className="max-[400px]:sr-only">Launch </span>Console</Link>
       </nav>
     </header>
   );
@@ -193,8 +198,8 @@ function Roles() {
         <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(280px,340px)_1fr] lg:gap-20">
           <div role="group" aria-label="Role" className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             {ROLE_ORDER.map((one) => (
-              <button key={one} type="button" aria-pressed={one === role} onClick={() => setRole(one)}
-                className={`flex min-h-[76px] flex-col items-start gap-1 rounded-card border p-4 text-left transition-colors duration-300 sm:flex-row sm:items-center sm:gap-4 sm:px-5 ${one === role ? "border-[var(--tint)] bg-white/10" : "border-white/12 bg-white/4 hover:bg-white/8"}`}>
+              <button key={one} type="button" aria-pressed={one === role} onClick={() => { cue("tick"); setRole(one); }}
+                className={`press flex min-h-[76px] flex-col items-start gap-1 rounded-card border p-4 text-left sm:flex-row sm:items-center sm:gap-4 sm:px-5 ${one === role ? "border-[var(--tint)] bg-white/10" : "border-white/12 bg-white/4 hover:bg-white/8"}`}>
                 <RoleInsignia role={one} size={26} />
                 <span><span className="block font-display text-[19px] leading-tight font-semibold">{nameOf(one)}</span><span className="block text-caption text-muted">{ROLE_GRANTS[one].length} of {PERMISSIONS.length} permissions</span></span>
               </button>

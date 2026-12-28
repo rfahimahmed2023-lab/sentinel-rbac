@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Severity } from "../api/types";
 import { useFlat } from "../lib/motion";
+import { cue } from "../lib/sound";
 
 /** The italic half of a headline. */
 export const Accent = ({ children }: { children: ReactNode }) => <em className="accent">{children}</em>;
@@ -63,8 +64,8 @@ export function SummaryCards<Id extends string>({ label, cards, active, onSelect
   return (
     <div role="group" aria-label={label} className="grid grid-cols-2 gap-3 md:auto-cols-fr md:gap-4 md:grid-flow-col md:grid-cols-none">
       {cards.map(({ id, label, value }) => (
-        <button key={id} type="button" aria-pressed={active === id} onClick={() => onSelect(id)}
-          className={`spot min-h-[84px] rounded-card border px-5 py-3.5 text-left transition-colors duration-150 ${active === id ? "border-champagne bg-panel shadow-[var(--panel-shadow)]" : "border-line bg-panel shadow-[var(--panel-shadow)] hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
+        <button key={id} type="button" aria-pressed={active === id} onClick={() => { cue("tick"); onSelect(id); }}
+          className={`spot press min-h-[84px] rounded-card border px-5 py-3.5 text-left ${active === id ? "border-champagne bg-panel shadow-[var(--panel-shadow)]" : "border-line bg-panel shadow-[var(--panel-shadow)] hover:border-line-strong hover:bg-hover"} ${cards.length % 2 ? "first:col-span-2 md:first:col-span-1" : ""}`}>
           <span className={`block text-cell font-medium ${active === id ? "text-gold" : "text-muted"}`}>{label}</span>
           <span className="block text-section font-semibold tabular-nums">{typeof value === "number" ? <Rolling value={value} /> : value}</span>
         </button>
@@ -113,7 +114,7 @@ export function Segments<Id extends string>({ label, value, options, onChange }:
   return (
     <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto liquid-pill-track rounded-full p-1 [scrollbar-width:none]">
       {options.map((option) => (
-        <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}
+        <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => { cue("tick"); onChange(option.id); }}
           className={`relative isolate min-h-[44px] shrink-0 rounded-full whitespace-nowrap px-4 text-cell font-semibold transition-colors duration-150 max-sm:px-3 md:pointer-fine:min-h-[38px] ${value === option.id ? "text-ink" : "text-muted hover:text-ink"}`}>
           {value === option.id && <motion.span layoutId={pill} transition={SLIDE} className="liquid-pill-thumb" />}
           {option.label}

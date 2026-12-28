@@ -9,6 +9,7 @@ import { LottieIndicator } from "../brand/lottie-indicator";
 import { ACTION_NAMES, actionLabel, CATEGORIES, type Category, count, formatAgo, isAlert, isError, shortHash } from "../lib/format";
 import { useMediaQuery, usePageTitle, useWide } from "../lib/hooks";
 import { useFlat } from "../lib/motion";
+import { cue } from "../lib/sound";
 import { briefly, simulateTamper, type TamperReport } from "../lib/tamper";
 import { blockState, explain, useVerify } from "../shell/verify";
 import { Chain, type ChainBlock, FlatChain, SWEEP_STEP } from "../three/chain";
@@ -222,7 +223,7 @@ function ChainPanel({ selected, onSelect, forged, setForged }: { selected: numbe
   useEffect(() => {
     if (!forged || forged.shown) return;
     const wave = flat ? 0 : (blocks.findIndex(({ event }) => event.sequence === forged.caughtAt) + 1) * SWEEP_STEP * 1000 + 150;
-    const timer = setTimeout(() => setForged({ ...forged, shown: true }), wave);
+    const timer = setTimeout(() => { setForged({ ...forged, shown: true }); cue("deny"); }, wave);
     return () => clearTimeout(timer);
   }, [forged, flat]); // eslint-disable-line -- the drawing does not change while the wave runs
   async function forge() {
@@ -269,7 +270,7 @@ function ChainPanel({ selected, onSelect, forged, setForged }: { selected: numbe
           <span className="data text-muted">{simulating ? "" : ms !== null ? <Rolling key={id} value={ms} unit=" ms" /> : check ? formatAgo(check.checkedAt) : ""}</span>
           <AnchorButton />
           {simulating
-            ? <Button onClick={() => setForged(null)}><RotateCcw className="size-4" aria-hidden />Restore Intact Chain</Button>
+            ? <Button onClick={() => { setForged(null); cue("verify"); }}><RotateCcw className="size-4" aria-hidden />Restore Intact Chain</Button>
             // A real break is never painted over by a pretend one.
             : <Button onClick={() => void forge()} disabled={pending || brokenAt !== null || blocks.length < 2}><FlaskConical className="size-4" aria-hidden />Simulate Tamper</Button>}
           <Button look="primary" onClick={() => { setForged(null); run(); }} busy={pending}>Verify Chain</Button>

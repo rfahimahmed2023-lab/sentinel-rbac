@@ -66,6 +66,17 @@ export function NewPasswordField({ value, onChange, label = "Password", error, p
   );
 }
 
+export function TextArea({ label, hint, ...rest }: Omit<ComponentProps<"textarea">, "id"> & { label: string; hint?: ReactNode }) {
+  const id = useId();
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-cell font-medium">{label}</label>
+      <textarea id={id} rows={3} className="field resize-y py-2.5" aria-describedby={hint ? `${id}-more` : undefined} {...rest} />
+      {hint && <div id={`${id}-more`} className="text-caption text-muted">{hint}</div>}
+    </div>
+  );
+}
+
 export function Select({ label, className = "", hideLabel, ...rest }: ComponentProps<"select"> & { label: string; hideLabel?: boolean }) {
   const id = useId();
   return (

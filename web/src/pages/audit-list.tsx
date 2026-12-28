@@ -48,7 +48,7 @@ const Outcome = ({ event }: { event: AuditEvent }) => (
 export function EventLine({ event, to, onOpen }: { event: AuditEvent; to?: string; onOpen?: () => void }) {
   const person = usePeople()(event);
   const picture = usePictures()(event);
-  const className = "flex w-full items-start gap-4 px-6 py-4 text-left transition-colors duration-150 hover:bg-hover";
+  const className = "row-lazy flex w-full items-start gap-4 px-6 py-4 text-left transition-colors duration-150 hover:bg-hover";
   const content = (
     <>
       <UserAvatar name={person} url={picture} />

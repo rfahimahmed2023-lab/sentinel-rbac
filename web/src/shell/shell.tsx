@@ -3,17 +3,20 @@ import { motion } from "motion/react";
 import { useEffect, useId, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useActiveCompany, useApi, useMe, useOwnMembership, usePermissions, useSession } from "../api/context";
+import { useStanding } from "../api/v2";
 import { BrandLogo } from "../brand/brand-logo";
 import { RoleBadge } from "../brand/role-badge";
 import { formatAgo, formatClock } from "../lib/format";
 import { useCountdown, useMediaQuery } from "../lib/hooks";
 import { mainRole } from "../lib/permissions";
+import { cue } from "../lib/sound";
 import { trackSpot } from "../lib/spot";
 import { Dot, SLIDE } from "../ui/bits";
 import { IconButton } from "../ui/button";
 import { Modal } from "../ui/dialog";
 import { Menu } from "../ui/menu";
 import { Orb } from "../ui/orb";
+import { SoundToggle } from "../ui/sound-toggle";
 import { ErrorNote } from "../ui/states";
 import { ThemeToggle } from "../ui/theme-toggle";
 import { UserAvatar } from "../ui/user-avatar";
@@ -38,7 +41,7 @@ function Frame() {
   const demo = useDemo();
   // Changing to a role that may not see the open page leads to the overview, and not to a refusal.
   const [switchedAt] = useState(() => (isSwitch() ? key : null));
-  const misplaced = isRefused(pathname, usePermissions()) && switchedAt === key;
+  const misplaced = isRefused(pathname, usePermissions(), useStanding()) && switchedAt === key;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -49,6 +52,7 @@ function Frame() {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        cue("tick");
         setPalette((open) => !open);
       }
     };
@@ -83,7 +87,7 @@ function Frame() {
             <StepUpPill />
             </div>
             <SearchBar onOpen={() => setPalette(true)} />
-            <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2">{demo && <RoleSwitcher demo={demo} className="max-md:hidden" />}<ChainBadge /><AlertBell /><ThemeToggle className="max-md:-mr-2" /></div>
+            <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2">{demo && <RoleSwitcher demo={demo} className="max-md:hidden" />}<ChainBadge /><AlertBell /><SoundToggle className="max-sm:hidden" /><ThemeToggle className="max-md:-mr-2" /></div>
           </div>
           {demo && <DemoBar demo={demo} />}
         </header>
@@ -95,7 +99,7 @@ function Frame() {
         <Modal title="Navigation" hideTitle shape="nav" onClose={() => setDrawer(false)}>
           <div className="flex h-14 items-center justify-between pr-2 pl-4">
             <Link to="/overview" onClick={() => setDrawer(false)} aria-label="Heimdall, go to overview" className="flex min-h-11 items-center"><BrandLogo withName /></Link>
-            <IconButton label="Close navigation" onClick={() => setDrawer(false)}><X className="size-5" /></IconButton>
+            <span className="flex"><SoundToggle /><IconButton label="Close navigation" onClick={() => setDrawer(false)}><X className="size-5" /></IconButton></span>
           </div>
           <Navigation compact={false} onNavigate={() => setDrawer(false)} onSearch={() => { setDrawer(false); setPalette(true); }} />
           <Account compact={false} onSignOut={signOut} />
@@ -135,6 +139,7 @@ function SearchBar({ onOpen }: { onOpen: () => void }) {
 
 function Navigation({ compact, onNavigate, onSearch }: { compact: boolean; onNavigate?: () => void; onSearch: () => void }) {
   const permissions = usePermissions();
+  const standing = useStanding();
   const pill = useId(); // The drawer and the sidebar each slide their own.
   return (
     <nav aria-label="Main" className={`min-h-0 w-full flex-1 overflow-y-auto py-3 ${compact ? "px-3" : "px-4"}`}>
@@ -142,7 +147,7 @@ function Navigation({ compact, onNavigate, onSearch }: { compact: boolean; onNav
         className={`control mb-3 flex w-full items-center gap-3 rounded-control text-cell font-medium text-muted hover:bg-hover hover:text-ink lg:hidden ${compact ? "justify-center" : "px-3"}`}>
         <Search className="size-[18px] shrink-0" aria-hidden />{!compact && "Search"}
       </button>
-      {allowedNav(permissions).map(({ group, items }) => (
+      {allowedNav(permissions, standing).map(({ group, items }) => (
         <div key={group} className="mb-6">
           {!compact && <div className="px-3 pb-2 text-caption font-semibold text-faint">{group}</div>}
           {items.map(({ to, label, icon: Icon }) => (
@@ -218,12 +223,12 @@ function ChainBadge() {
   const text = pending ? "Checking chain" : title;
   return (
     <button type="button" onClick={() => void navigate("/audit")} aria-label={`${text}. Open the audit log`} title={check ? `${text}, ${formatAgo(check.checkedAt)}` : text}
-      className="control control-square flex shrink-0 items-center justify-center gap-2 rounded-full border border-line bg-panel px-3.5 text-cell font-medium text-muted hover:border-champagne hover:text-ink max-xl:border-transparent max-xl:bg-transparent max-xl:px-2 max-sm:hidden">
+      className="control control-square flex shrink-0 items-center justify-center gap-2 rounded-full border border-line bg-panel px-3.5 text-cell font-medium text-muted hover:border-champagne hover:text-ink max-2xl:border-transparent max-2xl:bg-transparent max-2xl:px-2 max-sm:hidden">
       <span className="relative flex">
         {pending ? <Orb size={18} /> : <Link2 className={`size-4 ${{ neutral: "text-faint", gold: "text-gold", verified: "text-verified", threat: "text-threat" }[tone]}`} aria-hidden />}
         {tone === "verified" && !pending && <span className="absolute -top-1 -right-1 flex"><Dot tone="verified" live /></span>}
       </span>
-      <span className={`hidden whitespace-nowrap xl:inline ${tone === "threat" ? "text-threat" : ""}`}>{text}</span>
+      <span className={`hidden whitespace-nowrap 2xl:inline ${tone === "threat" ? "text-threat" : ""}`}>{text}</span>
     </button>
   );
 }

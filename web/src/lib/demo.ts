@@ -18,8 +18,30 @@ export function demoAccounts(): { role: SystemRole; email: string }[] {
   });
 }
 
-export async function openDemo(api: ApiClient): Promise<void> {
-  await api.signIn(demoAccount()!).catch((error: unknown) => {
+/** Someone to look around as. The title says what they are in the company. */
+export interface DemoPerson { email: string; role: SystemRole; title: string; about: string }
+
+/** The personas of the seeded company that go beyond the four roles, from docs/V2_API_CONTRACT.md. */
+const ABOUT: Record<string, string> = {
+  fahim: "Sees every department, and asked for the open policy exception", tomas: "Decides Engineering’s expenses and project access",
+  demo: "Reads incidents and the audit log, and changes nothing", dev: "Works, submits requests, and runs into the walls",
+};
+const MORE: DemoPerson[] = [
+  { email: "freya@heimdall.example", role: "member", title: "Leadership", about: "The second signature on a policy exception" },
+  { email: "sofia@heimdall.example", role: "member", title: "HR Department Admin", about: "Places people, and offboards them at once" },
+  { email: "marcus@heimdall.example", role: "member", title: "Finance Department Admin", about: "Decides who may look into Finance, and for how long" },
+  { email: "priya@heimdall.example", role: "member", title: "IT Department Admin", about: "Works on security incidents" },
+];
+const SEEDED = "@heimdall.example"; // Reserved, so no such mailbox can exist.
+
+/** Everyone the demo can be seen as: the accounts of the setting, and the other personas where the seeded company is the demo. */
+export function demoPeople(): DemoPerson[] {
+  const accounts = demoAccounts().map(({ role, email }) => ({ role, email, title: role[0]!.toUpperCase() + role.slice(1), about: (email.endsWith(SEEDED) && ABOUT[email.split("@")[0]!]) || "" }));
+  return accounts.some(({ email }) => email.endsWith(SEEDED)) ? [...accounts, ...MORE] : accounts;
+}
+
+export async function openDemo(api: ApiClient, email = demoAccount()!.email): Promise<void> {
+  await api.signIn({ email, password: demoPassword()! }).catch((error: unknown) => {
     if (error instanceof ApiError && error.code === "invalid_credentials") {
       throw new ApiError(404, "no_demo", "The demo workspace is not set up on this server. Run “npm run demo:seed” in the project folder, then try again.");
     }

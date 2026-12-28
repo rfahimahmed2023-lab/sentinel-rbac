@@ -14,6 +14,7 @@ import { ErrorNote } from "../ui/states";
 import { demoAccount, openDemo } from "../lib/demo";
 import { REVEAL } from "../shell/reveal";
 import { AuthCard, TextLink, useAuthSubmit, useGate } from "./auth-layout";
+import { PersonaGuide } from "./personas";
 
 const WIDE = "w-full min-h-[52px]! rounded-full! text-body!";
 
@@ -141,6 +142,7 @@ export function LoginPage() {
           {lockedFor > 0 ? <>Locked for <span className="data">{formatClock(lockedFor)}</span></> : "Sign in"}
         </Button>
         {demoAccount() && <Button className={WIDE} disabled={busy} onClick={() => void submit(() => openDemo(api))}><Compass className="size-[18px] text-gold" aria-hidden />Explore Live Demo</Button>}
+        <PersonaGuide disabled={busy} submit={submit} />
         <div className="text-center text-cell"><TextLink to="/forgot-password">Forgot your password?</TextLink></div>
       </form>
     </AuthCard>

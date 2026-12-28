@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import { ApiError } from "../api/client";
 import { type CheckResult, useLastCheck, useSession, useVerifyChain } from "../api/context";
 import type { AuditEvent, Verification } from "../api/types";
+import { cue } from "../lib/sound";
 import type { Tone } from "../ui/bits";
 import type { BlockState } from "../three/chain";
 
@@ -41,7 +42,11 @@ function CompanyVerify({ children }: { children: ReactNode }) {
     startedAt.current = Date.now();
     setPending(true);
     setFailed(null);
-    await verify().then(setLast, (error: unknown) => setFailed({ error, byItself }));
+    await verify().then((check) => {
+      setLast(check);
+      // A check that the page runs by itself speaks up only for bad news.
+      if (!check.result.valid) cue("deny"); else if (!byItself) cue("verify");
+    }, (error: unknown) => setFailed({ error, byItself }));
     busy.current = false;
     setPending(false);
   }, [verify]);

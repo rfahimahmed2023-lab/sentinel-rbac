@@ -1,7 +1,7 @@
 import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, StepUpCancelled } from "../api/client";
 import { useApi, useMe } from "../api/context";
-import { demoAccounts, demoPassword } from "../lib/demo";
+import { demoPassword, demoPeople } from "../lib/demo";
 import { formatClock } from "../lib/format";
 import { useCountdown } from "../lib/hooks";
 import { Button } from "../ui/button";
@@ -61,7 +61,7 @@ function StepUpDialog({ onDone, onCancel }: { onDone: () => void; onCancel: () =
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const locked = useCountdown(lockedUntil);
   const email = useMe().data?.user.email;
-  const demo = demoAccounts().some((account) => account.email === email) && demoPassword();
+  const demo = demoPeople().some((account) => account.email === email) && demoPassword();
 
   async function submit(event: FormEvent) {
     event.preventDefault();

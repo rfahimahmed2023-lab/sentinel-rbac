@@ -1,4 +1,4 @@
-import type { TokenResponse } from "./types";
+import type { BreachScenario, BreachVerdict, TokenResponse } from "./types";
 
 export interface LoginMfaChallenge {
   mfaRequired: true;
@@ -57,7 +57,7 @@ type TabMessage = "signed-in" | "signed-out" | "switched";
 export type ApiClient = ReturnType<typeof createApiClient>;
 
 /** What the server lets a demo account do besides looking. It decides again by itself. Asking for more would only fill its log. */
-const DEMO_MAY = /\/(audit-events\/(verify|anchor|export)|step-up|switch-organization)$/;
+const DEMO_MAY = /\/(audit-events\/(verify|anchor|export)|control-plane\/simulate|step-up|switch-organization)$/;
 const demoRefusal = () =>
   new ApiError(403, "demo_account", "Many people share this demo account, so it can look at everything but change nothing. In your own workspace this works.");
 
@@ -159,8 +159,9 @@ export function createApiClient(baseUrl: string) {
       const token = await freshAccessToken();
       // A request that one person started must never be sent for the next one.
       if (state.account !== account) throw new ApiError(409, "account_changed", "You signed in as someone else. Try again.");
-      // Another tab may have switched company. The old path would be refused and logged as a denial.
-      if (path.startsWith("/v1/orgs/") && state.organizationId !== company) {
+      // Another tab may have switched company. The old path would be refused and logged as a denial. A v2 path does not even
+      // name a company, so the change would be made in the wrong one.
+      if (/^\/(v1\/orgs|api\/v2)\//.test(path) && state.organizationId !== company) {
         throw new ApiError(409, "company_changed", "You switched company in another tab. Try again.");
       }
       const proof = options.stepUp ? stepUpToken() : null;
@@ -274,6 +275,8 @@ export function createApiClient(baseUrl: string) {
     /** For the few calls that work without an account. */
     open: async <T = void>(path: string, body?: unknown) =>
       read<T>(await send(path, body === undefined ? {} : { method: "POST", body })),
+    /** One attack from the public sandbox. It needs no account, and the server writes nothing. */
+    breach: async (scenario: BreachScenario) => read<BreachVerdict>(await send("/api/v2/public/breach-demo", { method: "POST", body: { scenario } })),
     call: async <T = void>(path: string, options: RequestOptions = {}) => read<T>(await authorized(path, options)),
     /** The whole response, for downloads. */
     download: (path: string, options: RequestOptions) => authorized(path, options),

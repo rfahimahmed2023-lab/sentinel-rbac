@@ -8,10 +8,12 @@ import { BrandLogo } from "../brand/brand-logo";
 import { LottieIndicator } from "../brand/lottie-indicator";
 import { useCountdown } from "../lib/hooks";
 import { useFlat } from "../lib/motion";
+import { cue } from "../lib/sound";
 import { Aperture, type ApertureState, NOTCHES } from "../three/aperture";
 import { GATE_MS } from "../three/fire";
 import { Accent, SLIDE } from "../ui/bits";
 import { Button } from "../ui/button";
+import { SoundToggle } from "../ui/sound-toggle";
 import { ThemeToggle } from "../ui/theme-toggle";
 
 type SetGate = (gate: { state: ApertureState; charge: number }) => void;
@@ -31,17 +33,19 @@ export function AuthLayout() {
   const { status } = useSession();
   // On a phone the button is below the gate, which would then fire out of sight.
   useEffect(() => { if (state === "open" && !still) window.scrollTo({ top: 0, behavior: "smooth" }); }, [state, still]);
+  useEffect(() => { if (state === "open") cue("lock"); else if (state === "denied" || state === "locked") cue("deny"); }, [state]);
   return (
     <div className="auth-canvas flex min-h-dvh flex-col">
       <header data-theme="dark" className="relative z-20 flex items-center justify-between gap-3 px-safe pt-[max(12px,env(safe-area-inset-top))] pb-2 text-ink lg:px-10 lg:pt-6">
         <Link to="/" aria-label="Heimdall, back to the start page" className="flex min-h-11 items-center text-ink"><BrandLogo size={30} withName /></Link>
         <div className="flex items-center gap-1">
           <Link to="/#architecture" className={QUIET}>Documentation</Link>
+          <SoundToggle className="rounded-full! text-ink!" />
           <ThemeToggle className="rounded-full! text-ink!" />
         </div>
       </header>
       <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-rows-[auto_1fr] lg:grid-cols-[1.05fr_1fr] lg:grid-rows-1 lg:items-center">
-        <aside data-theme="dark" className="relative isolate flex h-[clamp(210px,28dvh,275px)] flex-col items-center justify-center overflow-visible text-ink lg:sticky lg:top-16 lg:h-[calc(100dvh-5.5rem)]">
+        <aside data-theme="dark" className="relative isolate flex h-[clamp(210px,28dvh,275px)] flex-col items-center justify-center overflow-visible text-ink lg:sticky lg:top-16 lg:h-[calc(100dvh-5.5rem)] lg:self-start">
           <div aria-hidden className="gate-aura pointer-events-none absolute inset-0 m-auto size-[min(78vw,320px)] rounded-full lg:size-[min(42vw,560px)]" />
           <Aperture {...gate} warm={pathname === "/register"} room={0.28} className="absolute! inset-0 max-lg:bottom-6! lg:bottom-16!" />
           <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-4 lg:bottom-8">

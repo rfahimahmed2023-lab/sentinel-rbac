@@ -38,6 +38,8 @@ then sends no such request, asks for no password, and says why. The rules are in
 
 - **Viewing as** in the top bar changes to the Owner, the Admin, the Auditor or the Member with one click. Each change is a real
   `POST /v1/auth/login`. The session before it is ended, and everything that was loaded for the last person is dropped.
+- **Choose who to look around as** on the sign-in page also lists the v2 personas of the seeded company, from
+  [the contract](../docs/V2_API_CONTRACT.md#demo-personas). They appear under **Viewing as** too.
 - **Test Unauthorized Action** is there for the Auditor and the Member. It sends an invitation that their role may not send. The
   server answers 403 and records it, and the bell of the Owner, the Admin and the Auditor counts one more alert. This is the only
   place where the app sends a request that it knows will be refused, so the browser console shows that 403.
@@ -48,6 +50,9 @@ then sends no such request, asks for no password, and says why. The rules are in
 | --- | --- |
 | `src/api/client.ts` | Holds the tokens. Refresh, password check and errors |
 | `src/api/context.tsx` | Every query and change, each tied to the active company and a permission |
+| `src/api/v2.ts`, `src/lib/standing.ts` | The same for the v2 workspace, and what a department and tier may do there |
+| `src/components/breach-sandbox.tsx` | “Try to breach Heimdall” on the start page |
+| `src/lib/sound.ts` | Four cues, made while they play |
 | `src/auth/` | Sign-in, registration, invitation and reset pages, and the password prompt |
 | `src/shell/` | Navigation, company switcher, search and command palette, chain check, alert bell, demo switcher |
 | `src/pages/` | One file per screen |
@@ -70,12 +75,23 @@ inline script. A browser never runs that type, so the content security policy st
 
 | Path | Page |
 | --- | --- |
-| `/` | The landing page. It asks the API for nothing |
+| `/` | The landing page. It asks the API for nothing until someone tries to breach it |
 | `/login`, `/register` and the other pages before sign-in | They also open while the API is down, with a note |
 | `/overview`, `/tenants`, `/rbac`, `/team`, `/audit`, `/profile`, `/security` | The dashboard. `/members` leads to `/team` |
 
 Signing in always leads to `/overview`. Only a sign-in that began at an invitation goes back to it. In the demo, a change to a role
 that may not see the open page also leads there.
+
+| Path | v2 page | In the navigation for |
+| --- | --- | --- |
+| `/workspace` | The desk, work items and approvals | Everyone |
+| `/departments` | The records of HR, Finance, IT and the own department. HR's admin and Leadership also place and offboard people here | Everyone |
+| `/jit` | Temporary access to another department | Everyone |
+| `/soc` | Posture, incidents, live decisions and policy exceptions, each for those who may see it | Leadership, department admins, Auditors |
+
+**These pages never ask for what would be refused.** Every request to `/api/v2` is a decision in the company's ledger, and a refused one
+can open an incident. `src/lib/standing.ts` copies the rules of the server's decision point, and a test compares the two for every
+department, tier and role. The one exception is **Knock anyway** on a locked department, which says what it does.
 
 `/audit?event=42` opens one event and `/audit?actor=<user id>` shows one person's trail.
 
@@ -90,6 +106,12 @@ loaded from Google, because the Content Security Policy allows no other host. No
 `.liquid-glass`, `.liquid-pill-track` and `.liquid-pill-thumb` in `src/styles.css` make the clear pills. `Segments` in
 `src/ui/bits.tsx` is the row of choices with a thumb that slides on a spring. Browsers without `backdrop-filter`, and people who
 ask their system for less transparency, get a solid surface.
+
+### Sound
+
+`src/lib/sound.ts` makes four short cues with the Web Audio API: a lock for sign-in, a low pulse for a refusal, a ping for a chain that
+adds up, and a tick for tabs. There are no sound files. Nothing plays before the first click or key, after the speaker button was
+pressed, or when the system asks for less motion.
 
 ### The alert bell
 

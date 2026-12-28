@@ -1,3 +1,5 @@
+import { cue } from "./sound";
+
 /** User-facing biometric error that ErrorNote displays directly instead of hiding as a generic failure. */
 export class BiometricError extends Error {
   constructor(message: string) {
@@ -189,6 +191,7 @@ export async function runPlatformBiometricAssertion(options: BiometricChallenge)
   if (!credential || credential.type !== "public-key") {
     throw new Error("No biometric assertion was returned by this device.");
   }
+  cue("lock");
   const pk = credential as PublicKeyCredential;
   const response = pk.response as AuthenticatorAssertionResponse;
   return {

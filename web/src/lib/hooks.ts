@@ -25,6 +25,17 @@ export function useCountdown(until: number | null): number {
   return left();
 }
 
+/** Whole seconds since a moment, ticking once a second. */
+export function useElapsed(since: string | null): number {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!since) return;
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  return since ? Math.max(0, Math.floor((Date.now() - Date.parse(since)) / 1000)) : 0;
+}
+
 export function useDebounced<T>(value: T, ms = 250): T {
   const [settled, setSettled] = useState(value);
   useEffect(() => {

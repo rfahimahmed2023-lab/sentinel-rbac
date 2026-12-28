@@ -11,7 +11,7 @@ const LOOKS = {
 };
 
 export const buttonStyle = (look: keyof typeof LOOKS = "secondary", extra = "") =>
-  `control inline-flex shrink-0 items-center justify-center gap-2 rounded-control border px-4 text-cell font-semibold whitespace-nowrap transition-[background-color,border-color,color,filter,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${LOOKS[look]} ${extra}`;
+  `control inline-flex shrink-0 items-center justify-center gap-2 rounded-control border px-4 text-cell font-semibold whitespace-nowrap press disabled:cursor-not-allowed disabled:opacity-50 ${LOOKS[look]} ${extra}`;
 
 interface ButtonProps extends ComponentProps<"button"> { look?: keyof typeof LOOKS; busy?: boolean }
 

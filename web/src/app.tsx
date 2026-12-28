@@ -10,13 +10,17 @@ import { BrandLogo } from "./brand/brand-logo";
 import { MotionProvider } from "./lib/motion";
 import { ThemeProvider } from "./lib/theme";
 import { AuditPage } from "./pages/audit";
+import { DepartmentsPage } from "./pages/departments";
+import { JitPage } from "./pages/jit";
 import { LandingPage } from "./pages/landing";
 import { MembersPage } from "./pages/members";
 import { OverviewPage } from "./pages/overview";
 import { ProfilePage } from "./pages/profile";
 import { RbacPage } from "./pages/rbac";
 import { SecurityPage } from "./pages/security";
+import { SocPage } from "./pages/soc";
 import { TenantsPage } from "./pages/tenants";
+import { WorkspacePage } from "./pages/workspace";
 import { Preloader } from "./shell/preloader";
 import { REVEAL } from "./shell/reveal";
 import { Shell } from "./shell/shell";
@@ -79,6 +83,10 @@ function Pages() {
         <Route path="rbac" element={<RbacPage />} />
         <Route path="team" element={<MembersPage />} />
         <Route path="members" element={<Navigate to="/team" replace />} />
+        <Route path="workspace" element={<WorkspacePage />} />
+        <Route path="departments" element={<DepartmentsPage />} />
+        <Route path="jit" element={<JitPage />} />
+        <Route path="soc" element={<SocPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="security" element={<SecurityPage />} />

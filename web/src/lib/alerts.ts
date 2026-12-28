@@ -16,6 +16,17 @@ const REFUSED: Record<string, string> = {
   last_owner: "tried to take away the last Owner",
   wrong_company: "tried to reach another company",
   switch_refused: "tried to switch to a company they are not in",
+  "department.cross_department": "reached for another department’s records",
+  "records.grant_is_read_only": "tried to write with access that only reads",
+  "records.requires_dept_admin": "tried to write a department record without being its Department Admin",
+  "approval.self_approval": "tried to decide their own request",
+  "approval.over_admin_limit": "tried to approve an expense above the Admin limit",
+  "placement.self_promotion": "tried to change their own placement",
+  "placement.leadership_only": "tried to bring someone into Leadership",
+  "session.offboarded_replay": "used a session again after being offboarded",
+  "session.stale_token_version": "used a revoked session",
+  "soc.own_incident": "tried to work on an incident they caused",
+  "step_up.required": "tried a protected action without confirming the password",
   invitation_for_someone_else: "tried to use someone else’s invitation",
 };
 const DID: Record<string, string> = {
@@ -30,6 +41,9 @@ const DID: Record<string, string> = {
   "auth.recovery_codes_generated": "generated new emergency recovery codes",
   "members.biometrics_reset": "reset a member’s saved biometrics",
   "org.closed": "closed the company",
+  "members.offboarded": "offboarded a person", "members.placed": "changed someone’s department or tier",
+  "jit.approved": "granted temporary access", "jit.revoked": "revoked temporary access", "soc.incident_updated": "moved an incident on",
+  "policy.exception_requested": "asked for a policy exception", "policy.exception_approved": "approved a policy exception",
   "org.ownership_transferred": "transferred the ownership",
 };
 

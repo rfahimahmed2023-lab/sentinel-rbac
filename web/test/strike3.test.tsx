@@ -119,7 +119,7 @@ describe("the tamper simulation", () => {
     await user.click(chain.getByRole("button", { name: "Simulate Tamper" }));
     expect((await chain.findByRole("heading", { name: /^Tamper detected/ })).textContent).toMatch(/^Tamper detected: Hash mismatch caught at #2 in \d+(\.\d)? ms$/);
     expect(states()).toEqual(["verified", "broken", "suspect"]);
-    expect(chain.getByText(/^This is a simulation\./).textContent).toContain("The real chain: chain verified.");
+    expect(chain.getByText(/^In this browser simulation,/).textContent).toContain("The real chain: chain verified.");
     expect(document.documentElement.dataset.mood).toBeUndefined(); // No false alarm anywhere else.
     await user.click(chain.getByRole("button", { name: "Restore Intact Chain" }));
     expect(states()).toEqual(["verified", "verified", "verified"]);

@@ -259,7 +259,7 @@ describe("the pages", () => {
 describe("the look", () => {
   const css = readFileSync("src/styles.css", "utf8");
   it("has the glass as it was asked for", () => {
-    for (const part of ["blur(22px) saturate(185%)", "rgb(255 255 255 / 0.45)", "rgb(255 255 255 / 0.18)", ".liquid-glass", ".liquid-pill-track", ".liquid-pill-thumb", "#b58e4c", "#e5b45c"]) expect(css.toLowerCase()).toContain(part);
+    for (const part of ["blur(22px) saturate(185%)", "rgb(255 255 255 / 0.68)", "rgb(255 255 255 / 0.18)", ".liquid-glass", ".liquid-pill-track", ".liquid-pill-thumb", "#b58e4c", "#e5b45c"]) expect(css.toLowerCase()).toContain(part);
   });
   it("keeps the sign-in portal open, and shuts it only on a refusal", () => {
     expect(closedness("idle", 0, null, "portal")).toBeLessThan(-1);
