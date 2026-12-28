@@ -9,6 +9,7 @@ import { createAuditService } from "./audit/service.js";
 import { hashPassword } from "./auth/password.js";
 import { createAuthService } from "./auth/service.js";
 import { loadConfig } from "./config.js";
+import { createControlPlane } from "./control-plane/routes.js";
 import { connect } from "./db/client.js";
 import { users } from "./db/schema/index.js";
 import { demoAccess } from "./demo-access.js";
@@ -46,8 +47,9 @@ const shared = {
   mailer: { send: async ({ to, text }: Mail) => { inbox.set(to, /#token=([\w-]+)/.exec(text)?.[1] ?? ""); } },
 };
 const anchors = createAnchorService({ db, store: anchorStoreFor(config), key: config.ANCHOR_SECRET });
+const auth = createAuthService({ ...shared, jwtKey: config.JWT_SECRET, minimumResponseMs: 0 });
 const app = createApp({
-  auth: createAuthService({ ...shared, jwtKey: config.JWT_SECRET, minimumResponseMs: 0 }),
+  auth, controlPlane: createControlPlane({ db, auth }),
   orgs: createOrganizationService(shared), audit: createAuditService({ db, anchors }),
   appOrigin: config.APP_ORIGIN, clientIp: (c) => c.req.header("x-demo-ip")!, ping: () => db.execute(sql`select 1`),
 });

@@ -5,7 +5,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
-  check, foreignKey, index, pgEnum, pgPolicy, pgTable, primaryKey, text, unique, uniqueIndex, uuid,
+  check, foreignKey, index, integer, pgEnum, pgPolicy, pgTable, primaryKey, text, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./identity.js";
 import {
@@ -15,6 +15,9 @@ import {
 export const organizationStatus = pgEnum("organization_status", ["active", "suspended", "closed"]);
 export const membershipStatus = pgEnum("membership_status", ["active", "suspended"]);
 export const systemRole = pgEnum("system_role", ["owner", "admin", "auditor", "member"]);
+export const department = pgEnum("department", ["engineering", "hr", "finance", "it", "executive"]);
+/** What someone is in the workspace. Separate from their role, which decides what they may do in the v1 console. */
+export const workspaceTier = pgEnum("workspace_tier", ["member", "admin", "dept_admin", "leadership"]);
 
 export const organizations = pgTable(
   "organizations",
@@ -58,10 +61,16 @@ export const memberships = pgTable(
     organizationId: organizationId(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
     status: membershipStatus("status").notNull().default("active"),
+    department: department("department").notNull().default("engineering"),
+    workspaceTier: workspaceTier("workspace_tier").notNull().default("member"),
+    offboardedAt: timestamptz("offboarded_at"),
+    /** Access tokens carry the value they were issued with. Raising it ends all of them at once. */
+    tokenVersion: integer("token_version").notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    check("memberships_offboarded_is_suspended", sql`${t.offboardedAt} is null or ${t.status} = 'suspended'`),
     unique("memberships_org_user_key").on(t.organizationId, t.userId),
     unique("memberships_org_id_key").on(t.organizationId, t.id),
     index("memberships_user_idx").on(t.userId),

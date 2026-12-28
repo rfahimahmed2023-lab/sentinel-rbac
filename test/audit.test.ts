@@ -137,7 +137,8 @@ describe("audit chain", () => {
 });
 
 describe("audit access", () => {
-  it.each(["update audit_events set action = 'x.y'", "delete from audit_events", "truncate audit_events"])(
+  // Without "cascade", the v2 tables that point here already stop a truncate before the trigger does.
+  it.each(["update audit_events set action = 'x.y'", "delete from audit_events", "truncate audit_events cascade"])(
     "blocks: %s", async (statement) => {
       expect(await errorCode(withContext(db, company, (tx) => tx.execute(sql.raw(statement))))).toBe(RLS_OR_PRIVILEGE);
       await expect(owner.query(statement)).rejects.toThrow(/append-only/);

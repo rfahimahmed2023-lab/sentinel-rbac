@@ -12,18 +12,23 @@ export interface AccessClaims {
   userId: string;
   sessionId: string;
   organizationId: string | null;
+  /** The membership's token_version when the token was issued. Always set on the way in. */
+  tokenVersion?: number;
   /** Set for the shared demo accounts only, on the way in. Many people are behind one of them, so limits count each address. */
   visitorIp?: string;
 }
 
-const payloadSchema = z.object({ sub: z.uuid(), sid: z.uuid(), org: z.uuid().nullable() });
+/** A token without a version is from before there were any, so it counts as the first one and dies with it. */
+const payloadSchema = z.object({
+  sub: z.uuid(), sid: z.uuid(), org: z.uuid().nullable(), ver: z.number().int().min(1).default(1),
+});
 const biometricChallengeSchema = payloadSchema.extend({
   ch: z.string().min(16).max(128),
   rp: z.string().min(1).max(255),
 });
 
 function sign(key: Uint8Array, claims: AccessClaims, typ: string, seconds: number, extra: Record<string, unknown> = {}): Promise<string> {
-  return new SignJWT({ sid: claims.sessionId, org: claims.organizationId, ...extra })
+  return new SignJWT({ sid: claims.sessionId, org: claims.organizationId, ver: claims.tokenVersion, ...extra })
     .setProtectedHeader({ alg: "HS256", typ })
     .setSubject(claims.userId)
     .setIssuer(ISSUER)
@@ -43,8 +48,8 @@ async function verify(key: Uint8Array, token: string, typ: string): Promise<Acce
       audience: AUDIENCE,
       requiredClaims: ["exp"],
     });
-    const { sub, sid, org } = payloadSchema.parse(payload);
-    return { userId: sub, sessionId: sid, organizationId: org };
+    const { sub, sid, org, ver } = payloadSchema.parse(payload);
+    return { userId: sub, sessionId: sid, organizationId: org, tokenVersion: ver };
   } catch {
     return undefined;
   }

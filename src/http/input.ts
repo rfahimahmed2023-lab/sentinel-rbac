@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { z } from "zod";
-import { AppError } from "../auth/errors.js";
+import { AppError, notSignedIn } from "../auth/errors.js";
 
 export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 /**
@@ -31,6 +31,12 @@ export const avatar = z.string().max(MAX_AVATAR_CHARS, "The picture is too large
   const [, type, data] = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url) ?? [];
   return type !== undefined && data!.length % 4 === 0 && startsLike[type]!(Buffer.from(data!, "base64"));
 }, "Use a WebP, JPEG or PNG picture");
+
+export function bearerToken(c: Context): string {
+  const [scheme, accessToken] = (c.req.header("authorization") ?? "").split(" ");
+  if (scheme?.toLowerCase() !== "bearer" || !accessToken) throw notSignedIn();
+  return accessToken;
+}
 
 function validated<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const result = schema.safeParse(input);

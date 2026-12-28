@@ -14,6 +14,7 @@ export interface Member extends Power {
   /** The membership, the user and the company are all active. */
   active: boolean;
   status: "active" | "suspended";
+  offboarded: boolean;
   roleNames: string[];
 }
 
@@ -35,10 +36,10 @@ export async function findMember(
 ): Promise<Member | undefined> {
   const condition: SQL = "userId" in by ? sql`m.user_id = ${by.userId}` : sql`m.id = ${by.membershipId}`;
   const { rows } = await tx.execute<{
-    membership_id: string; user_id: string; status: Member["status"]; active: boolean;
+    membership_id: string; user_id: string; status: Member["status"]; offboarded: boolean; active: boolean;
     is_owner: boolean; permissions: Permission[]; role_names: string[];
   }>(sql`
-    select m.id as membership_id, m.user_id, m.status,
+    select m.id as membership_id, m.user_id, m.status, m.offboarded_at is not null as offboarded,
       m.status = 'active' and u.status = 'active' and o.status = 'active' as active,
       coalesce(bool_or(r.system_role = 'owner'), false) as is_owner,
       array_remove(array_agg(distinct rp.permission_key), null) as permissions,
@@ -53,7 +54,7 @@ export async function findMember(
     group by m.id, u.id, o.id`);
   const row = rows[0];
   return row && {
-    membershipId: row.membership_id, userId: row.user_id, status: row.status, active: row.active,
+    membershipId: row.membership_id, userId: row.user_id, status: row.status, offboarded: row.offboarded, active: row.active,
     isOwner: row.is_owner, permissions: new Set(row.permissions), roleNames: row.role_names,
   };
 }

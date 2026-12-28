@@ -223,7 +223,7 @@ describe("other websites", () => {
     });
     expect(headers.get("access-control-allow-origin")).toBe(ORIGIN);
     expect(headers.get("access-control-allow-credentials")).toBe("true");
-    expect(headers.get("access-control-allow-headers")).toBe("Authorization,Content-Type,X-Step-Up-Token");
+    expect(headers.get("access-control-allow-headers")).toBe("Authorization,Content-Type,X-Step-Up-Token,X-Biometric-Token");
     expect(headers.get("access-control-allow-methods")).toBe("GET,POST,PUT,PATCH,DELETE");
     expect(headers.get("vary")).toMatch(/origin/i);
   });

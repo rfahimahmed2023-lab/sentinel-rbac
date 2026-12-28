@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableName, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connect, withContext } from "../src/db/client.js";
 import { PERMISSIONS } from "../src/db/permissions.js";
@@ -28,6 +28,12 @@ beforeAll(async () => {
 afterAll(closeAll);
 
 const tenantTables = { memberships, roles, rolePermissions, membershipRoles, invitations, auditEvents };
+/** The v2 tables. What they show depends on the department as well, so control-plane-v2.test.ts tries them. */
+const ecosystemTables = [
+  "approval_requests", "department_records", "desk_sessions", "jit_access_requests", "policy_decisions", "policy_exceptions", "security_incidents", "work_items",
+];
+/** Belongs to a person, like a session: it only notes which company they were in. Every query names the user. */
+const personal = ["biometric_challenges"];
 
 describe("company isolation", () => {
   it("covers every table that has organization_id", async () => {
@@ -37,8 +43,9 @@ describe("company isolation", () => {
                 and i.indkey[0] = a.attnum) as composite_index
       from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'organization_id'
       where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace order by 1`);
-    expect(rows).toHaveLength(Object.keys(tenantTables).length);
-    for (const row of rows) expect(row).toMatchObject({ relrowsecurity: true, composite_index: true });
+    const tenant = rows.filter((row) => !personal.includes(row.relname));
+    expect(tenant.map((row) => row.relname)).toEqual([...Object.values(tenantTables).map((table) => getTableName(table)), ...ecosystemTables].sort());
+    for (const row of tenant) expect(row).toMatchObject({ relrowsecurity: true, composite_index: true });
   });
 
   it.each(Object.entries(tenantTables))("%s: unfiltered queries return only the selected company", async (_, table) => {

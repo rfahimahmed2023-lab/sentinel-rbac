@@ -2,7 +2,8 @@
 
 The backend for a multi-company RBAC dashboard with a tamper-evident audit log. Built so far: the database
 foundation (module 1), authentication (module 2), roles, members and invitations (module 3), audit log search,
-verification and export (module 4), and hardening with an external audit anchor (module 5). PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
+verification and export (module 4), hardening with an external audit anchor (module 5), and the control plane of
+Heimdall v2 (pass 1A): departments, a policy proxy and the HR kill-switch. PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
 
 The browser app, Heimdall (module 6), is in [`web/`](web/README.md) with its own packages and tests.
 
@@ -53,6 +54,10 @@ npm run dev
 | `src/anchor/` | External copies of the audit head: signing, the check, and the file, S3 and webhook stores |
 | `drizzle/0008_hardening.sql` | Functions for the anchor and clean-up jobs |
 | `drizzle/0009_avatars.sql` | Profile photos |
+| `drizzle/0011_ecosystem_v2.sql`, `src/db/schema/ecosystem.ts` | v2: departments, workspace tiers, the eight workforce and control plane tables |
+| `src/control-plane/pdp.ts` | The policy decision point: every v2 rule, as a pure function |
+| `src/control-plane/pep-proxy.ts` | The policy enforcement point in front of `/api/v2`, the decision ledger and the incidents |
+| `src/control-plane/offboard.ts`, `routes.ts` | The HR kill-switch, and the v2 route table |
 | `src/seed-demo.ts`, `src/demo-access.ts` | The example company, where it may go, and who counts as a demo account |
 | `src/auth/leaked-passwords.ts` | The Have I Been Pwned lookup |
 | `src/mail.ts`, `src/mail/` | Email interface with console, SMTP and Resend transports |
@@ -66,6 +71,7 @@ npm run dev
 | `test/attacks.test.ts` | Replay, guessing, account discovery, cross-company and forged-token tests |
 | `test/rbac.test.ts` | Permission matrix, escalation, last Owner, step-up, kill-switch and invitation tests |
 | `test/anchor.test.ts`, `test/hardening.test.ts` | Database rewrite, anchor stores, leaked passwords, headers, CORS, CSRF, clean-up, email |
+| `test/control-plane-v2.test.ts` | v2: decision matrix, both layers between departments, kill-switch, self-approval, ledger |
 | `test/avatar.test.ts` | Hostile, oversized and foreign pictures, limits and audit events |
 | `test/audit.test.ts`, `test/audit-api.test.ts` | Tampering, audit access, search, export and CSV formula tests |
 
@@ -160,6 +166,28 @@ An Admin can only act on people, and hand out roles, that rank below Admin. `{id
 
 `POST /audit-events/anchor` anchors the newest event now and returns `{ sequence, headHash, anchoredAt }`.
 
+## Control plane API (v2)
+
+All under `/api/v2`, for the company named in the access token. Access depends on the membership's `department` and
+`workspace_tier` (`member`, `admin`, `dept_admin`, `leadership`), not on the v1 role.
+
+| Method and path | Who | Password |
+| --- | --- | --- |
+| `GET /control-plane/decisions?limit=` | Department admins (decisions about their own department) and Leadership (all) | |
+| `POST /control-plane/simulate` with `{ "scenario": ... }` | Every active member, 30 in 10 minutes | |
+| `GET /departments/{department}/records?limit=` | The department, Leadership, or an open just-in-time grant | |
+| `POST /ems/hr/offboard/{membershipId}` | HR's `dept_admin` and Leadership | yes |
+
+Scenarios: `cross_department_read`, `offboarded_token_replay`, `self_approval`. They run the real decision point on the
+caller's own membership, are marked `simulated`, and open no incident.
+
+*Owners are `leadership` in `executive`,* from the moment they become one, and those of existing companies since the v2
+migration. Everyone else starts as `member` of `engineering`. No endpoint places people yet, so until pass 1B use SQL as
+`sentinel_owner`: `update memberships set department = 'hr', workspace_tier = 'dept_admin' where id = '...'`.
+
+An Owner who hands over the company leaves Leadership with it: they become a `member`, of `engineering` if they were in
+`executive`. An Owner whose role is changed in any other way stays in Leadership until someone places them elsewhere.
+
 ## Going to production
 
 [`docs/deploy.md`](docs/deploy.md) is the checklist, step by step. `npm run build` compiles `src/` into `dist/`, `npm start` runs
@@ -204,6 +232,22 @@ as `sentinel_app`, which owns nothing, and `connect()` refuses a role that would
 *Limit:* this stops forgotten filters and wrong ids. It does not stop someone who can run arbitrary SQL as the
 app, because they could set the company themselves. `users`, `sessions` and tokens are global by design, since
 sign-in happens before a company is known. Reach other people's `users` rows only by joining `memberships`.
+
+**Departments are separated twice.** The proxy in front of `/api/v2` reads the live membership, asks the decision point, and
+writes the answer with its latency to `policy_decisions` before a handler runs. Row security then limits the handler's
+transaction to the same department, so a mistake in one layer is caught by the other. Both ask one database function
+whether a just-in-time grant is open. A path outside the route table is 404, even if someone mounts a handler for it. A
+refusal is also in the hash chain, and one across departments, with a dead token or on one's own request opens a security
+incident that carries the chain's hash. The limit of 100 recorded refusals in 15 minutes applies here too.
+
+**Offboarding ends a person's access in one transaction.** Access tokens carry the membership's `token_version`, and every
+request compares it with the database, so tokens that were already issued stop at once, also those of a session that has
+moved to another company. Sessions, refresh tokens, open invitations, desk sessions and just-in-time grants end with it.
+HR cannot offboard Leadership or an Owner, nobody can offboard themselves, and the v1 console cannot reactivate the
+person: remove them and send a new invitation.
+
+*Limit:* a request whose transaction began before the offboarding committed may still finish. The offboarding does not wait
+for it, because then a person could hold off their own by keeping requests running.
 
 **The audit log is append-only and tamper-evident.** The app may only insert and read. A trigger assigns the
 sequence, time, previous hash and SHA-256 hash, so callers cannot forge them. `verifyAuditChain()` detects

@@ -17,13 +17,14 @@ afterAll(closeAll);
 
 type Joined = Awaited<ReturnType<typeof join>>;
 
-/** A company with an Owner, two Admins, an Auditor and a Member, all signed in and stepped up. */
+/** A company with an Owner, two Admins, an Auditor and a Member, all signed in, stepped up and verified on their device. */
 async function company() {
   const boss = await signUp();
   await boss.browser.stepUp();
   const [admin, admin2, auditor, member] = await Promise.all(
     (["admin", "admin", "auditor", "member"] as const).map((role) => join(boss.browser, role))) as [Joined, Joined, Joined, Joined];
   await Promise.all([admin, admin2, auditor, member].map((person) => person.browser.stepUp()));
+  await Promise.all([boss, admin, admin2, auditor, member].map((person) => person.browser.touch()));
   const { rows } = await owner.query(
     "select id from memberships where organization_id = $1 and user_id = $2", [boss.organizationId, boss.userId]);
   const id = boss.organizationId;
@@ -54,12 +55,14 @@ const EVERYONE: SystemRole[] = ["owner", "admin", "auditor", "member"];
 const MATRIX: Record<string, SystemRole[]> = {
   "GET /": EVERYONE,
   "PATCH /": ["owner"],
+  "DELETE /": ["owner"],
   "POST /transfer-ownership": ["owner"],
   "GET /me/permissions": EVERYONE,
   "GET /members": EVERYONE,
   "PUT /members/:id/roles": ["owner", "admin"],
   "PATCH /members/:id": ["owner", "admin"],
   "DELETE /members/:id": ["owner", "admin"],
+  "POST /members/:id/reset-biometrics": ["owner"], // The service asks for an Owner on top of members.update.
   "GET /roles": ["owner", "admin", "auditor"],
   "GET /invitations": ["owner", "admin"],
   "POST /invitations": ["owner", "admin"],
@@ -69,7 +72,8 @@ const MATRIX: Record<string, SystemRole[]> = {
   "POST /audit-events/anchor": ["owner", "admin", "auditor"],
   "POST /audit-events/export": ["owner", "admin", "auditor"],
 };
-const STEP_UP = ["POST /transfer-ownership", "PUT /members/:id/roles", "PATCH /members/:id", "DELETE /members/:id", "POST /invitations", "POST /audit-events/export"];
+const BIOMETRIC = ["DELETE /", "POST /transfer-ownership", "POST /members/:id/reset-biometrics"];
+const STEP_UP = [...BIOMETRIC, "PUT /members/:id/roles", "PATCH /members/:id", "DELETE /members/:id", "POST /invitations", "POST /audit-events/export"];
 
 const calls = Object.keys(MATRIX).map((key) => {
   const [method, path] = key.split(" ") as [string, string];
@@ -83,6 +87,7 @@ describe("deny by default", () => {
     const table = companyRoutes(undefined as never, undefined as never);
     expect(table.map((r) => `${r.method} ${r.path}`).sort()).toEqual(Object.keys(MATRIX).sort());
     expect(table.filter((r) => r.stepUp).map((r) => `${r.method} ${r.path}`).sort()).toEqual([...STEP_UP].sort());
+    expect(table.filter((r) => r.biometric).map((r) => `${r.method} ${r.path}`).sort()).toEqual([...BIOMETRIC].sort());
     const registered = app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/v1/orgs/:orgId"))
       .map((r) => `${r.method} ${r.path.slice("/v1/orgs/:orgId".length) || "/"}`);
     expect(registered.sort()).toEqual(Object.keys(MATRIX).sort());
@@ -90,7 +95,7 @@ describe("deny by default", () => {
 
   it("refuses every route without a token, except the public ones", async () => {
     const open = [
-      "register", "verify-email", "login", "password/forgot", "password/reset", "refresh", "logout", "invitations/register",
+      "register", "verify-email", "login", "login/biometric", "login/recovery", "password/forgot", "password/reset", "refresh", "logout", "invitations/register",
     ].map((path) => `POST /v1/auth/${path}`);
     open.push("GET /health");
     const routes = app.routes.filter((r) => r.method !== "ALL");
@@ -199,7 +204,8 @@ describe("raising one's own or others' power", () => {
     ] as const) {
       expect((await setRoles(by, c, id, role)).status).toBe(403);
     }
-    expect((await setRoles(by, c, c.member.membershipId, c.roles.member, c.roles.owner)).status).toBe(403);
+    // One role per person, so a second one cannot ride along with a harmless first.
+    expect((await setRoles(by, c, c.member.membershipId, c.roles.member, c.roles.owner)).status).toBe(400);
     for (const role of [c.roles.owner, c.roles.admin]) {
       expect((await by.post(`${c.path}/invitations`, { email: randomEmail(), roleId: role })).status).toBe(403);
     }
@@ -207,7 +213,7 @@ describe("raising one's own or others' power", () => {
     expect(await rolesOf(c.member.membershipId)).toEqual(["Member"]);
     expect(await denials(c.id)).toEqual([
       "role_not_below_actor", "role_not_below_actor", "role_not_below_actor", "target_not_below_actor",
-      "role_not_below_actor", "role_not_below_actor", "role_not_below_actor",
+      "role_not_below_actor", "role_not_below_actor",
     ].map((reason, i) => (i === 0 ? "target_not_below_actor" : reason)));
   });
 
@@ -233,7 +239,7 @@ describe("raising one's own or others' power", () => {
     const right = await custom("Right", "key not like 'members.%' and key <> 'org.manage'");
     const settings = await custom("Settings", "key = 'org.manage'");
     expect((await setRoles(c.admin.browser, c, c.member.membershipId, left)).status).toBe(204);
-    expect((await setRoles(c.admin.browser, c, c.member.membershipId, left, right)).status).toBe(403);
+    expect((await setRoles(c.admin.browser, c, c.member.membershipId, left, right)).status).toBe(400);
     expect((await setRoles(c.admin.browser, c, c.member.membershipId, settings)).status).toBe(403);
 
     // org.manage alone does not let a non-Owner hand over the company.
@@ -318,7 +324,7 @@ describe("the last Owner", () => {
     expect((await transfer(c.boss.browser, c.boss.membershipId)).status).toBe(409);
     expect((await transfer(c.boss.browser, c.member.membershipId)).status).toBe(204);
     expect(await rolesOf(c.boss.membershipId)).toEqual(["Admin"]);
-    expect(await rolesOf(c.member.membershipId)).toEqual(["Member", "Owner"]);
+    expect(await rolesOf(c.member.membershipId)).toEqual(["Owner"]);
     expect((await transfer(c.boss.browser, c.boss.membershipId)).status).toBe(403);
   });
 });
@@ -337,6 +343,16 @@ describe("the password step-up", () => {
     expect(await denials(c.id)).toEqual(STEP_UP.map(() => "step_up_required"));
     await c.boss.browser.stepUp();
     expect((await attempt()).status).toBe(204);
+  });
+
+  it("is not enough where the device must confirm as well", async () => {
+    c.boss.browser.biometricToken = "";
+    for (const token of ["", c.boss.browser.stepUpToken, c.admin.browser.biometricToken]) {
+      c.boss.browser.biometricToken = token;
+      for (const request of calls.filter(({ key }) => BIOMETRIC.includes(key))) {
+        expect(await call(c.boss.browser, c.path, request)).toMatchObject({ status: 403, body: { error: { code: "biometric_required" } } });
+      }
+    }
   });
 
   it("cannot be bypassed with another kind of token, user, session, company or an expired one", async () => {

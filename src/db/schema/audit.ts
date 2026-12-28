@@ -39,6 +39,8 @@ export const auditEvents = pgTable(
   },
   (t) => [
     unique("audit_events_org_sequence_key").on(t.organizationId, t.sequence).nullsNotDistinct(),
+    // For the control plane's records, which point at the event that proves them.
+    unique("audit_events_org_id_key").on(t.organizationId, t.id),
     index("audit_events_org_time_idx").on(t.organizationId, t.createdAt, t.id),
     index("audit_events_org_actor_time_idx").on(t.organizationId, t.actorUserId, t.createdAt),
     index("audit_events_org_action_time_idx").on(t.organizationId, t.action, t.createdAt),

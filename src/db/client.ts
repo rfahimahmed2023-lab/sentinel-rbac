@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema/index.js";
+import type { department, workspaceTier } from "./schema/index.js";
 
 export type Database = ReturnType<typeof drizzle<typeof schema, pg.Pool>>;
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -33,6 +34,9 @@ export interface RequestContext {
   organizationId?: string;
   /** The signed-in user. */
   userId?: string;
+  /** Where the user stands in the workspace, from their live membership. Only the v2 tables look at these two. */
+  department?: (typeof department.enumValues)[number];
+  workspaceTier?: (typeof workspaceTier.enumValues)[number];
 }
 
 /**
@@ -50,9 +54,11 @@ export function withContext<T>(
   });
 }
 
-/** Changes the company and user for the rest of a transaction. Prefer withContext(). */
+/** Changes the whole context for the rest of a transaction: what is left out is cleared. Prefer withContext(). */
 export async function setContext(tx: Transaction, context: RequestContext): Promise<void> {
   await tx.execute(sql`select
     set_config('app.organization_id', ${context.organizationId ?? ""}, true),
-    set_config('app.user_id', ${context.userId ?? ""}, true)`);
+    set_config('app.user_id', ${context.userId ?? ""}, true),
+    set_config('app.department', ${context.department ?? ""}, true),
+    set_config('app.workspace_tier', ${context.workspaceTier ?? ""}, true)`);
 }

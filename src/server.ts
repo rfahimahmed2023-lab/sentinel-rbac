@@ -6,6 +6,7 @@ import { createAuditService } from "./audit/service.js";
 import { createLeakCheck } from "./auth/leaked-passwords.js";
 import { createAuthService } from "./auth/service.js";
 import { guardsDemo, loadConfig } from "./config.js";
+import { createControlPlane } from "./control-plane/routes.js";
 import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { createApp } from "./http/app.js";
@@ -21,8 +22,10 @@ if (process.env.MIGRATION_DATABASE_URL) {
 const { db, close } = await connect(config.DATABASE_URL);
 const shared = { db, mailer: mailerFor(config), appOrigin: config.APP_ORIGIN, isLeaked: createLeakCheck() };
 const anchors = createAnchorService({ db, store: anchorStoreFor(config), key: config.ANCHOR_SECRET });
+const auth = createAuthService({ ...shared, jwtKey: config.JWT_SECRET, guardDemo: guardsDemo(config) });
 const app = createApp({
-  auth: createAuthService({ ...shared, jwtKey: config.JWT_SECRET, guardDemo: guardsDemo(config) }),
+  auth,
+  controlPlane: createControlPlane({ db, auth }),
   orgs: createOrganizationService(shared),
   audit: createAuditService({ db, anchors }),
   appOrigin: config.APP_ORIGIN,

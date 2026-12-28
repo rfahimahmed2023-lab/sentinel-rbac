@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Database, setContext, type Transaction, withContext } from "../db/client.js";
-import { biometricChallenges, sessions, userBiometrics, userRecoveryCodes, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
+import { biometricChallenges, memberships, sessions, userBiometrics, userRecoveryCodes, users, userTokens, userTokenPurpose } from "../db/schema/index.js";
+import type { LiveMembership } from "../control-plane/pdp.js";
 import { isDemoEmail, maskVisitor } from "../demo-access.js";
 import { createOutbox, type Mailer } from "../mail.js";
 import { confirmationEmail, passwordResetEmail } from "../mail/template.js";
@@ -68,6 +69,14 @@ export interface AuthDependencies {
    * Off on a developer's machine, where the demo company is a place to try things.
    */
   guardDemo?: boolean;
+}
+
+/** What the database says right now about the person and session behind a genuine access token. */
+export interface Inspection {
+  claims: AccessClaims & { tokenVersion: number };
+  sessionLive: boolean;
+  /** In the token's company. Null if the token names none or the person is not in it. */
+  membership: LiveMembership | null;
 }
 
 export type AuthService = ReturnType<typeof createAuthService>;
@@ -142,6 +151,33 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
   }
 
   const newAccessToken = (claims: AccessClaims) => signAccessToken(jwtKey, claims);
+  const versionOf = (company?: { tokenVersion: number }) => company && { tokenVersion: company.tokenVersion };
+
+  /**
+   * Reads the session and the membership in one statement, so a kill-switch is seen either whole or not at all.
+   * Undefined for a token this server did not issue, or that has expired.
+   */
+  async function inspect(accessToken: string, ip: string): Promise<Inspection | undefined> {
+    const claims = await verifyAccessToken(jwtKey, accessToken);
+    if (!claims) return undefined;
+    // With a user and no company selected, row security shows people exactly their own memberships.
+    const [found] = await withContext(db, { userId: claims.userId }, (tx) => tx.select({
+      email: users.email, userStatus: users.status, revokedAt: sessions.revokedAt, expiresAt: sessions.expiresAt,
+      membership: {
+        id: memberships.id, status: memberships.status, offboardedAt: memberships.offboardedAt,
+        tokenVersion: memberships.tokenVersion, department: memberships.department, workspaceTier: memberships.workspaceTier,
+      },
+    }).from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .leftJoin(memberships, and(eq(memberships.userId, users.id), sql`${memberships.organizationId} = ${claims.organizationId}`))
+      .where(and(eq(sessions.id, claims.sessionId), eq(sessions.userId, claims.userId))));
+    if (!found) return undefined;
+    return {
+      claims: { ...claims, tokenVersion: claims.tokenVersion!, ...(isDemo(found.email) && { visitorIp: ip }) },
+      sessionLive: !found.revokedAt && found.expiresAt > new Date() && found.userStatus === "active",
+      membership: found.membership,
+    };
+  }
 
   // ---------------------------------------------------------------- Sign-in
 
@@ -162,7 +198,7 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
       await audit(tx, info, organizationId, userId, { action: "auth.email_verified", outcome: "success", sessionId });
     }
     await audit(tx, info, organizationId, userId, { action: "auth.login_succeeded", outcome: "success", sessionId });
-    const accessToken = await newAccessToken({ userId, sessionId, organizationId });
+    const accessToken = await newAccessToken({ userId, sessionId, organizationId, ...versionOf(company) });
     return {
       accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, refreshToken, ...(info.masked && { demo: true }),
     };
@@ -546,12 +582,13 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
           return undefined; // Returned, not thrown: a throw here would undo the revocation.
         }
         const companies = await companiesOf(tx, userId);
-        const organizationId = companies.find((c) => c.id === activeOrganizationId)?.id ?? null;
+        const company = companies.find((c) => c.id === activeOrganizationId);
+        const organizationId = company?.id ?? null;
         if (organizationId !== activeOrganizationId) {
           await tx.update(sessions).set({ activeOrganizationId: organizationId }).where(eq(sessions.id, sessionId));
         }
         await audit(tx, info, organizationId, userId, { action: "auth.token_refreshed", outcome: "success", sessionId });
-        const accessToken = await newAccessToken({ userId, sessionId, organizationId });
+        const accessToken = await newAccessToken({ userId, sessionId, organizationId, ...versionOf(company) });
         return {
           accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, refreshToken: result.refreshToken,
           ...(info.masked && { demo: true as const }),
@@ -572,18 +609,19 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
       });
     },
 
-    /** Checks the token, then the session behind it, so revoking a session takes effect at once. */
+    /** For the v2 enforcement point, which records why a token is refused. Everyone else wants authenticate(). */
+    inspect,
+
+    /**
+     * Checks the token, the session behind it and the membership's token version, so revoking a session or offboarding
+     * someone takes effect at once. A suspended or missing membership is left to authorizeCompany(), which hides the company.
+     */
     async authenticate(accessToken: string, ip: string): Promise<AccessClaims> {
-      const claims = await verifyAccessToken(jwtKey, accessToken);
-      if (!claims) throw notSignedIn();
-      const [live] = await db.select({ email: users.email }).from(sessions)
-        .innerJoin(users, eq(users.id, sessions.userId))
-        .where(and(
-          eq(sessions.id, claims.sessionId), eq(sessions.userId, claims.userId), isNull(sessions.revokedAt),
-          gt(sessions.expiresAt, new Date()), eq(users.status, "active"),
-        ));
-      if (!live) throw notSignedIn();
-      return isDemo(live.email) ? { ...claims, visitorIp: ip } : claims;
+      const found = await inspect(accessToken, ip);
+      if (!found?.sessionLive) throw notSignedIn();
+      const { claims, membership } = found;
+      if (membership && (membership.offboardedAt || membership.tokenVersion !== claims.tokenVersion)) throw notSignedIn();
+      return claims;
     },
 
     /**
@@ -612,17 +650,17 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
      * same. Older access tokens still work, but only for the company they name.
      */
     async switchOrganization(claims: AccessClaims, organizationId: string, info: RequestInfo) {
-      await auditedTransaction(db, claims, info, async (tx) => {
+      const company = await auditedTransaction(db, claims, info, async (tx) => {
         const target = { targetType: "organization", targetId: organizationId };
-        if (!(await companiesOf(tx, claims.userId)).some((company) => company.id === organizationId)) {
-          throw hidden({ reason: "switch_refused", ...target });
-        }
+        const company = (await companiesOf(tx, claims.userId)).find(({ id }) => id === organizationId);
+        if (!company) throw hidden({ reason: "switch_refused", ...target });
         await tx.update(sessions).set({ activeOrganizationId: organizationId }).where(eq(sessions.id, claims.sessionId));
         await audit(tx, info, organizationId, claims.userId, {
           ...target, sessionId: claims.sessionId, action: "auth.organization_switched", outcome: "success",
         });
+        return company;
       });
-      const accessToken = await newAccessToken({ ...claims, organizationId });
+      const accessToken = await newAccessToken({ ...claims, organizationId, ...versionOf(company) });
       return {
         accessToken, expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, organizationId, ...(claims.visitorIp && { demo: true as const }),
       };
@@ -633,7 +671,8 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
         const [user] = await tx.select({ id: users.id, email: users.email, name: users.name, avatarUrl: users.avatarUrl })
           .from(users).where(eq(users.id, claims.userId));
         return {
-          user: user!, organizations: await companiesOf(tx, claims.userId), activeOrganizationId: claims.organizationId,
+          user: user!, activeOrganizationId: claims.organizationId,
+          organizations: (await companiesOf(tx, claims.userId)).map(({ tokenVersion: _, ...company }) => company),
         };
       });
     },

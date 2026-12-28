@@ -25,6 +25,45 @@ export interface CompanyClaims extends AccessClaims {
   organizationId: string;
 }
 
+/** Changes to a company's people take turns behind this lock. */
+export const lockCompany = (tx: Transaction, organizationId: string) =>
+  tx.select({ name: organizations.name, status: organizations.status }).from(organizations)
+    .where(eq(organizations.id, organizationId)).for("no key update");
+
+export async function requireAnotherOwner(tx: Transaction, target: Member) {
+  if (!target.isOwner) return;
+  const [other] = await tx.select({ id: memberships.id }).from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .innerJoin(membershipRoles, eq(membershipRoles.membershipId, memberships.id))
+    .innerJoin(roles, eq(roles.id, membershipRoles.roleId))
+    .where(and(
+      eq(roles.systemRole, "owner"), eq(memberships.status, "active"), eq(users.status, "active"),
+      ne(memberships.id, target.membershipId),
+    )).limit(1);
+  if (!other) {
+    throw new AccessDenied(409, "last_owner", "A company needs at least one active Owner. Make someone else Owner first.", {
+      reason: "last_owner", targetType: "membership", targetId: target.membershipId,
+    });
+  }
+}
+
+const isOpen = and(isNull(invitations.acceptedAt), isNull(invitations.cancelledAt));
+
+/** Someone losing access must not leave a way back in through an invite they sent earlier. */
+async function cancelInvitationsFrom(tx: Transaction, userId: string): Promise<number> {
+  const cancelled = await tx.update(invitations).set({ cancelledAt: new Date() })
+    .where(and(eq(invitations.invitedBy, userId), isOpen)).returning({ id: invitations.id });
+  return cancelled.length;
+}
+
+/** Suspension, removal and offboarding share this. */
+export async function cutOff(tx: Transaction, claims: CompanyClaims, target: Member, reason: string) {
+  return {
+    sessions_revoked: await revokeCompanySessions(tx, target.userId, claims.organizationId, reason),
+    invitations_cancelled: await cancelInvitationsFrom(tx, target.userId),
+  };
+}
+
 export type OrganizationService = ReturnType<typeof createOrganizationService>;
 
 export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
@@ -57,10 +96,6 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
     });
   }
 
-  const lockCompany = (tx: Transaction, organizationId: string) =>
-    tx.select({ name: organizations.name, status: organizations.status }).from(organizations)
-      .where(eq(organizations.id, organizationId)).for("no key update");
-
   /** Finds a member the actor may act on. */
   async function targetOf(tx: Transaction, actor: Member, membershipId: string): Promise<Member> {
     const about = { targetType: "membership", targetId: membershipId };
@@ -85,40 +120,6 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
     };
     if (!outranks(actor, power)) throw forbidden({ reason: "role_not_below_actor", roles: [...names.values()] });
     return [...names.values()].sort();
-  }
-
-  async function requireAnotherOwner(tx: Transaction, target: Member) {
-    if (!target.isOwner) return;
-    const [other] = await tx.select({ id: memberships.id }).from(memberships)
-      .innerJoin(users, eq(users.id, memberships.userId))
-      .innerJoin(membershipRoles, eq(membershipRoles.membershipId, memberships.id))
-      .innerJoin(roles, eq(roles.id, membershipRoles.roleId))
-      .where(and(
-        eq(roles.systemRole, "owner"), eq(memberships.status, "active"), eq(users.status, "active"),
-        ne(memberships.id, target.membershipId),
-      )).limit(1);
-    if (!other) {
-      throw new AccessDenied(409, "last_owner", "A company needs at least one active Owner. Make someone else Owner first.", {
-        reason: "last_owner", targetType: "membership", targetId: target.membershipId,
-      });
-    }
-  }
-
-  /** Someone losing access must not leave a way back in through an invite they sent earlier. */
-  async function cancelInvitationsFrom(tx: Transaction, userId: string): Promise<number> {
-    const cancelled = await tx.update(invitations).set({ cancelledAt: new Date() })
-      .where(and(eq(invitations.invitedBy, userId), isOpen)).returning({ id: invitations.id });
-    return cancelled.length;
-  }
-
-  const isOpen = and(isNull(invitations.acceptedAt), isNull(invitations.cancelledAt));
-
-  /** Suspension and removal share this. */
-  async function cutOff(tx: Transaction, claims: CompanyClaims, target: Member, reason: string) {
-    return {
-      sessions_revoked: await revokeCompanySessions(tx, target.userId, claims.organizationId, reason),
-      invitations_cancelled: await cancelInvitationsFrom(tx, target.userId),
-    };
   }
 
   /** Turns an open invitation into a membership. */
@@ -228,7 +229,7 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
         };
       }),
 
-    /** The current Owner becomes an Admin. */
+    /** The current Owner becomes an Admin and leaves Leadership, which they had as the Owner. */
     transferOwnership: (claims: CompanyClaims, membershipId: string, info: RequestInfo) =>
       change(claims, info, "org.manage", async (tx, actor) => {
         const { organizationId, userId } = claims;
@@ -247,11 +248,16 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
           { organizationId, membershipId, roleId: roleId("owner"), grantedBy: userId },
           { organizationId, membershipId: actor.membershipId, roleId: roleId("admin"), grantedBy: userId },
         ]);
+        const left = await tx.update(memberships).set({
+          workspaceTier: "member",
+          // "executive" came with the ownership. Any other department is where someone placed them.
+          department: sql`case ${memberships.department} when 'executive' then 'engineering' else ${memberships.department} end`,
+        }).where(and(eq(memberships.id, actor.membershipId), eq(memberships.workspaceTier, "leadership"))).returning({ id: memberships.id });
         const invitationsCancelled = await cancelInvitationsFrom(tx, userId);
         await audit(tx, info, organizationId, userId, {
           action: "org.ownership_transferred", outcome: "success", severity: "warning", sessionId: claims.sessionId,
           targetType: "membership", targetId: membershipId,
-          changes: { from: actor.membershipId, to: membershipId, invitations_cancelled: invitationsCancelled },
+          changes: { from: actor.membershipId, to: membershipId, invitations_cancelled: invitationsCancelled, left_leadership: left.length > 0 },
         });
       }),
 
@@ -306,6 +312,11 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
         const target = await targetOf(tx, actor, membershipId);
         if (target.status === status) return;
         if (status === "suspended") await requireAnotherOwner(tx, target);
+        if (status === "active" && target.offboarded) {
+          throw new AccessDenied(409, "offboarded", "This person was offboarded by HR. Remove them, then invite them again.", {
+            reason: "offboarded", targetType: "membership", targetId: membershipId,
+          });
+        }
         await tx.update(memberships).set({ status }).where(eq(memberships.id, membershipId));
         const effects = status === "suspended" ? await cutOff(tx, claims, target, "member_suspended") : {};
         await audit(tx, info, claims.organizationId, claims.userId, {

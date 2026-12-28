@@ -32,7 +32,7 @@ export async function audit(
 export async function companiesOf(tx: Transaction, userId: string) {
   await setContext(tx, { userId });
   return tx
-    .select({ id: organizations.id, name: organizations.name, slug: organizations.slug })
+    .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, tokenVersion: memberships.tokenVersion })
     .from(memberships)
     .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
     .where(and(eq(memberships.userId, userId), eq(memberships.status, "active"), eq(organizations.status, "active")))

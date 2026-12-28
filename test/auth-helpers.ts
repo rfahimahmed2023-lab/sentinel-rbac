@@ -6,7 +6,9 @@ import { sql } from "drizzle-orm";
 import { createFileAnchorStore } from "../src/anchor/file-store.js";
 import { createAnchorService } from "../src/anchor/service.js";
 import { createAuditService } from "../src/audit/service.js";
+import { signBiometricToken, verifyAccessToken } from "../src/auth/access-token.js";
 import { createAuthService } from "../src/auth/service.js";
+import { createControlPlane } from "../src/control-plane/routes.js";
 import { type AppOptions, createApp } from "../src/http/app.js";
 import type { Mail } from "../src/mail.js";
 import { createOrganizationService } from "../src/orgs/service.js";
@@ -32,7 +34,7 @@ export function buildApp(minimumResponseMs: number, changes: Partial<AppOptions>
   const orgs = createOrganizationService(shared);
   const audit = createAuditService({ db, anchors });
   return createApp({
-    auth, orgs, audit, appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")!,
+    auth, orgs, audit, controlPlane: createControlPlane({ db, auth }), appOrigin: ORIGIN, clientIp: (c) => c.req.header("x-test-ip")!,
     ping: () => db.execute(sql`select 1`), ...changes,
   });
 }
@@ -50,17 +52,19 @@ export class Browser {
   refreshToken = "";
   organizationId = "";
   stepUpToken = "";
+  biometricToken = "";
   setCookie = "";
   constructor(readonly ip = randomIp(), readonly target = app) {}
 
   async send(method: string, path: string, json?: unknown, headers: Record<string, string> = {}) {
-    const response = await this.target.request(`/v1${path}`, {
+    const response = await this.target.request(path.startsWith("/api/") ? path : `/v1${path}`, {
       method,
       headers: {
         origin: ORIGIN, "x-test-ip": this.ip, "content-type": "application/json",
         ...(this.accessToken && { authorization: `Bearer ${this.accessToken}` }),
         ...(this.refreshToken && { cookie: `__Secure-sentinel_refresh=${this.refreshToken}` }),
         ...(this.stepUpToken && { "x-step-up-token": this.stepUpToken }),
+        ...(this.biometricToken && { "x-biometric-token": this.biometricToken }),
         ...headers,
       },
       ...(json !== undefined && { body: JSON.stringify(json) }),
@@ -84,6 +88,10 @@ export class Browser {
     const result = await this.post("/auth/step-up", { password });
     this.stepUpToken = result.body.stepUpToken ?? "";
     return result;
+  }
+  /** Stands in for Touch ID, whose own checks are in biometric-attacks.test.ts. */
+  async touch() {
+    this.biometricToken = await signBiometricToken(jwtKey, (await verifyAccessToken(jwtKey, this.accessToken))!);
   }
   get = (path: string) => this.send("GET", path);
   login = (email: string, password = PASSWORD) => this.post("/auth/login", { email, password });

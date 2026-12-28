@@ -12,11 +12,13 @@ import { AccessDenied, AppError, demoRefusal, forbidden, notFound, notSignedIn }
 import type { AuthService, SignedIn } from "../auth/service.js";
 import { SESSION_LIFETIME_MS } from "../auth/sessions.js";
 import type { RequestInfo } from "../auth/trail.js";
+import type { Admission } from "../control-plane/pep-proxy.js";
+import type { ControlPlane } from "../control-plane/routes.js";
 import { maskVisitor } from "../demo-access.js";
 import type { Member } from "../orgs/access.js";
 import type { CompanyClaims, OrganizationService } from "../orgs/service.js";
 import { type CompanyRoute, companyRoutes } from "./company-routes.js";
-import { anyPassword, avatar, body, email, MAX_AVATAR_CHARS, newPassword, shortText, token } from "./input.js";
+import { anyPassword, avatar, bearerToken, body, email, MAX_AVATAR_CHARS, newPassword, shortText, token } from "./input.js";
 
 export type AppEnv = {
   Variables: {
@@ -26,6 +28,8 @@ export type AppEnv = {
     /** Set by guard(), for company routes only. */
     company: CompanyClaims;
     member: Member;
+    /** Set by the policy enforcement point, for /api/v2 only. */
+    admission: Admission;
   };
 };
 
@@ -84,13 +88,14 @@ export interface AppOptions {
   auth: AuthService;
   orgs: OrganizationService;
   audit: AuditService;
+  controlPlane: ControlPlane;
   /** Fails when the database cannot be reached. */
   ping: () => Promise<unknown>;
   appOrigin: string;
   clientIp: (c: Context) => string;
 }
 
-export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppOptions) {
+export function createApp({ auth, orgs, audit, controlPlane, ping, appOrigin, clientIp }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Any request with a side effect must come from the dashboard's own pages. Together with
@@ -104,9 +109,7 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
   };
 
   const known: MiddlewareHandler<AppEnv> = async (c, next) => {
-    const [scheme, accessToken] = (c.req.header("authorization") ?? "").split(" ");
-    if (scheme?.toLowerCase() !== "bearer" || !accessToken) throw notSignedIn();
-    c.set("claims", await auth.authenticate(accessToken, c.var.info.ip));
+    c.set("claims", await auth.authenticate(bearerToken(c), c.var.info.ip));
     if (c.var.claims.visitorIp) c.set("info", maskVisitor(c.var.info));
     await next();
   };
@@ -353,6 +356,10 @@ export function createApp({ auth, orgs, audit, ping, appOrigin, clientIp }: AppO
   for (const route of companyRoutes(orgs, audit)) {
     orgRoutes.on(route.method, `/:orgId${route.path === "/" ? "" : route.path}`, guard(route));
   }
+
+  // The proxy comes first and covers the whole prefix, so a handler added below it cannot be reached around it.
+  app.use("/api/v2/*", controlPlane.proxy);
+  for (const { method, path, handle } of controlPlane.routes) app.on(method, path, handle);
 
   return app.route("/v1/auth", authRoutes).route("/v1/orgs", orgRoutes);
 }
