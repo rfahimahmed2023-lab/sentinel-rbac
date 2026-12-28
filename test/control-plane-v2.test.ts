@@ -5,68 +5,25 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signAccessToken, verifyAccessToken } from "../src/auth/access-token.js";
 import { evaluate, type PolicyInput } from "../src/control-plane/pdp.js";
 import { enter } from "../src/control-plane/pep-proxy.js";
-import { verifyAuditChain } from "../src/db/audit.js";
 import { type RequestContext, withContext } from "../src/db/client.js";
 import {
-  approvalRequests, type department, departmentRecords, deskSessions, jitAccessRequests, policyDecisions, policyExceptions,
-  securityIncidents, workItems, type workspaceTier,
+  approvalRequests, departmentRecords, deskSessions, jitAccessRequests, policyDecisions, policyExceptions,
+  securityIncidents, workItems,
 } from "../src/db/schema/index.js";
 import type { CompanyClaims } from "../src/orgs/service.js";
 import { Browser, buildApp, events, join, jwtKey, PASSWORD, randomIp, roleId, signUp } from "./auth-helpers.js";
 import { CHECK, closeAll, db, errorCode, FOREIGN_KEY, owner, RLS_OR_PRIVILEGE } from "./helpers.js";
+import {
+  as, chainOf, type Department, incidents, ledger, type Person, place, records, SILOS, type Tier, visibleSilos, workforce,
+} from "./workforce.js";
 
 afterAll(closeAll);
 
-type Department = (typeof department.enumValues)[number];
-type Tier = (typeof workspaceTier.enumValues)[number];
 const TIERS: Tier[] = ["member", "admin", "dept_admin", "leadership"];
-const SILOS = ["hr", "finance", "it"] as const;
 
 const DECISIONS = "/api/v2/control-plane/decisions";
 const SIMULATE = "/api/v2/control-plane/simulate";
-const records = (of: string) => `/api/v2/departments/${of}/records`;
 const offboard = (membershipId: string) => `/api/v2/ems/hr/offboard/${membershipId}`;
-
-async function place(membershipId: string, department: Department, tier: Tier) {
-  await owner.query("update memberships set department = $2, workspace_tier = $3 where id = $1", [membershipId, department, tier]);
-}
-interface Person { browser: Browser; email: string; userId: string; membershipId: string; department: Department; tier: Tier }
-
-/** A company with one record in each silo. `people` join as plain members of the v1 console, which grants nothing here. */
-async function workforce<Name extends string>(people: Record<Name, [Department, Tier]>) {
-  const boss = await signUp();
-  await boss.browser.stepUp();
-  const { rows } = await owner.query("select id from memberships where organization_id = $1", [boss.organizationId]);
-  const joined: Record<string, Person> = {
-    boss: { ...boss, membershipId: rows[0].id, department: "executive", tier: "leadership" },
-  };
-  for (const [name, [department, tier]] of Object.entries(people) as [Name, [Department, Tier]][]) {
-    const person = await join(boss.browser, "member");
-    await place(person.membershipId, department, tier);
-    joined[name] = { ...person, department, tier };
-  }
-  for (const silo of SILOS) {
-    await owner.query("insert into department_records (organization_id, department, title) values ($1, $2, $3)",
-      [boss.organizationId, silo, `${silo} secret`]);
-  }
-  return { id: boss.organizationId, ...(joined as Record<Name | "boss", Person>) };
-}
-
-/** What the enforcement point tells PostgreSQL about a person. */
-const as = (organizationId: string, person: Person): RequestContext =>
-  ({ organizationId, userId: person.userId, department: person.department, workspaceTier: person.tier });
-const visibleSilos = async (context: RequestContext) =>
-  (await withContext(db, context, (tx) => tx.select({ department: departmentRecords.department }).from(departmentRecords)))
-    .map((row) => row.department).sort();
-
-const ledger = async (organizationId: string, userId?: string) => (await owner.query(
-  `select * from policy_decisions where organization_id = $1 and ($2::uuid is null or actor_user_id = $2) order by created_at`,
-  [organizationId, userId ?? null])).rows;
-const incidents = async (organizationId: string) => (await owner.query(
-  `select i.*, d.rule_id, e.hash as event_hash, e.action from security_incidents i
-   join policy_decisions d on d.id = i.policy_decision_id join audit_events e on e.id = i.audit_event_id
-   where i.organization_id = $1 order by i.created_at`, [organizationId])).rows;
-const chainOf = (organizationId: string) => withContext(db, { organizationId }, verifyAuditChain);
 
 async function grant(organizationId: string, requester: Person, approver: Person, target: Department, { decided = "0 minutes", minutes = 60, status = "approved" } = {}) {
   const { rows } = await owner.query(
@@ -378,7 +335,7 @@ describe("the HR kill-switch", () => {
     await c.hr.browser.stepUp();
     const code = async (by: Person, id: string) => { const r = await by.browser.post(offboard(id)); return [r.status, r.body.error?.code]; };
     expect(await code(c.hr, c.chief.membershipId)).toEqual([403, "forbidden"]);
-    expect(await code(c.hr, c.hr.membershipId)).toEqual([409, "cannot_offboard_yourself"]);
+    for (const own of [c.hr.membershipId, c.hr.membershipId.toUpperCase()]) expect(await code(c.hr, own)).toEqual([409, "cannot_offboard_yourself"]);
     for (const id of [other.victim.membershipId, randomUUID(), "not-an-id"]) expect(await code(c.hr, id)).toEqual([404, "not_found"]);
     // An Owner of the v1 console outranks HR even without a place in Leadership, and the last one cannot go at all.
     await place(c.boss.membershipId, "engineering", "member");

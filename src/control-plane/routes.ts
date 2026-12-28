@@ -4,15 +4,17 @@ import { z } from "zod";
 import type { AuthService } from "../auth/service.js";
 import { limitRateByPerson } from "../auth/throttle.js";
 import type { Database } from "../db/client.js";
-import { department, departmentRecords, policyDecisions } from "../db/schema/index.js";
-import { body, query } from "../http/input.js";
+import { policyDecisions } from "../db/schema/index.js";
+import { body, isUuid, pageLimit, query } from "../http/input.js";
 import { createOffboarding } from "./offboard.js";
+import { emsRoutes } from "../ems/routes.js";
+import { createBreachDemo } from "./breach-demo.js";
+import { incidentRoutes } from "./incidents.js";
+import { jitRoutes } from "./jit.js";
 import { type Department, evaluate, type LiveMembership, type PolicyInput } from "./pdp.js";
 import { createPepProxy, microsecondsSince, type PolicyRoute, recordRefusal } from "./pep-proxy.js";
 
 const DECISIONS = "/api/v2/control-plane/decisions";
-const limit = z.coerce.number().int().min(1).max(100).default(50);
-const uuid = (value: string | undefined) => z.uuid().safeParse(value).success;
 
 /**
  * The three attacks of the breach sandbox. Each takes the caller's own live membership and changes the one thing that
@@ -37,10 +39,10 @@ export function createControlPlane({ db, auth }: { db: Database; auth: AuthServi
   const offboard = createOffboarding({ db });
 
   const routes: PolicyRoute[] = [
-    { method: "GET", path: DECISIONS, action: "decisions.read", target: () => null,
+    { method: "GET", path: DECISIONS, action: "decisions.read",
       handle: async (c) => {
         const { claims, run } = c.var.admission;
-        const page = query(c, z.strictObject({ limit }));
+        const page = query(c, z.strictObject({ limit: pageLimit }));
         await limitRateByPerson(db, "decisions-read", claims, 120, 60);
         return c.json({ decisions: await run((tx) => tx.select({
           id: policyDecisions.id, decision: policyDecisions.decision, ruleId: policyDecisions.ruleId, severity: policyDecisions.severity,
@@ -57,7 +59,7 @@ export function createControlPlane({ db, auth }: { db: Database; auth: AuthServi
           .orderBy(desc(policyDecisions.createdAt)).limit(page.limit)) });
       } },
 
-    { method: "POST", path: "/api/v2/control-plane/simulate", action: "breach.simulate", target: () => null, demo: true,
+    { method: "POST", path: "/api/v2/control-plane/simulate", action: "breach.simulate", demo: true,
       handle: async (c) => {
         const { claims, membership } = c.var.admission;
         const { scenario: name } = await body(c, z.strictObject({ scenario }));
@@ -79,23 +81,12 @@ export function createControlPlane({ db, auth }: { db: Database; auth: AuthServi
         });
       } },
 
-    { method: "GET", path: "/api/v2/departments/:department/records", action: "records.read",
-      target: (params) => z.enum(department.enumValues).safeParse(params.department).data,
-      handle: async (c) => {
-        const page = query(c, z.strictObject({ limit }));
-        const of = c.req.param("department") as Department;
-        return c.json({ records: await c.var.admission.run((tx) => tx.select({
-          id: departmentRecords.id, department: departmentRecords.department, title: departmentRecords.title, data: departmentRecords.data,
-          createdAt: departmentRecords.createdAt, updatedAt: departmentRecords.updatedAt,
-        }).from(departmentRecords)
-          .where(and(eq(departmentRecords.organizationId, c.var.admission.claims.organizationId), eq(departmentRecords.department, of)))
-          .orderBy(desc(departmentRecords.createdAt)).limit(page.limit)) });
-      } },
-
     { method: "POST", path: "/api/v2/ems/hr/offboard/:membershipId", action: "hr.offboard",
-      target: ({ membershipId }) => (uuid(membershipId) ? "hr" : undefined),
-      handle: async (c) => c.json(await offboard(c.var.admission.claims, c.req.param("membershipId")!, c.var.info)) },
+      target: ({ membershipId }) => (isUuid(membershipId) ? "hr" : undefined),
+      handle: async (c) => c.json(await offboard(c.var.admission.claims, c.req.param("membershipId")!.toLowerCase(), c.var.info)) },
+
+    ...emsRoutes(), ...jitRoutes(db), ...incidentRoutes(db),
   ];
 
-  return { routes, proxy: createPepProxy({ db, auth, routes }) };
+  return { routes, proxy: createPepProxy({ db, auth, routes }), breachDemo: createBreachDemo(db) };
 }

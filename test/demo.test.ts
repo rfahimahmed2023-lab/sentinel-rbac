@@ -52,13 +52,13 @@ describe("a demo account", () => {
   const routes = [...new Set(guarded.routes.filter(({ method, path }) => !["GET", "ALL"].includes(method) && !path.endsWith("*"))
     .map(({ method, path }) => `${method} ${path}`))].sort();
   const WITHOUT_ACCOUNT = ["register", "verify-email", "login", "login/biometric", "login/recovery", "password/forgot", "password/reset", "refresh", "logout", "invitations/register"]
-    .map((path) => `POST /v1/auth/${path}`);
+    .map((path) => `POST /v1/auth/${path}`).concat("POST /api/v2/public/breach-demo");
   const ALLOWED = ["POST /api/v2/control-plane/simulate", "POST /v1/auth/step-up", "POST /v1/auth/switch-organization",
     ...["verify", "anchor", "export"].map((path) => `POST /v1/orgs/:orgId/audit-events/${path}`)];
 
   it.each(ROLES)("as %s cannot change anything on any route, whatever the body says", async (role) => {
     const refused = routes.filter((route) => ![...WITHOUT_ACCOUNT, ...ALLOWED].includes(route));
-    expect(refused).toHaveLength(23);
+    expect(refused).toHaveLength(38);
     const browser = await visit(role);
     await browser.stepUp();
     const before = await snapshot();
@@ -69,7 +69,7 @@ describe("a demo account", () => {
     };
     for (const route of refused) {
       const [method, pattern] = route.split(" ") as [string, string];
-      const path = pattern.replace("/v1", "").replace(":orgId", organizationId).replace(/:(id|membershipId)/, memberIds[2]!);
+      const path = pattern.replace("/v1", "").replace(":orgId", organizationId).replace(":department", "hr").replace(/:(id|membershipId)/, memberIds[2]!);
       const { status, body: answer } = await browser.send(method, path, body);
       // A role that lacks the permission hears that first, so "Test Unauthorized Action" shows the real check.
       expect([route, status, answer.error.code]).toEqual([route, 403, expect.stringMatching(role === "owner" || !path.startsWith("/orgs/") ? /^demo_account$/ : /^(demo_account|forbidden)$/)]);

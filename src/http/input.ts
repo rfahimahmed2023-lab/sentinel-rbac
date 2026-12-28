@@ -14,6 +14,15 @@ export const newPassword = z.string().min(15, "Use at least 15 characters").max(
   .regex(/[^\p{L}\p{M}\p{N}]/u, "Add a special character, such as ! or #");
 export const anyPassword = z.string().min(1).max(128);
 export const token = z.string().min(1).max(128);
+export const isUuid = (value: string | undefined): value is string => z.uuid().safeParse(value).success;
+export const pageLimit = z.coerce.number().int().min(1).max(100).default(50);
+/** Several lines. No other control characters and no broken surrogates, which PostgreSQL refuses inside JSON. */
+export const longText = z.string().trim().min(1).max(2000).regex(/^(?:[^\p{Cc}\p{Cs}]|[\n\t])*$/u, "Control characters are not allowed");
+/** Plain dates are refused, because they leave the time zone open. */
+export const moment = z.iso.datetime({ offset: true }).transform((text) => new Date(text))
+  .pipe(z.date().min(new Date("2000-01-01")).max(new Date("2100-01-01")));
+/** Something in the body of a change that has to be there. */
+export const notEmpty = (set: object) => Object.keys(set).length > 0;
 export const shortText = z.string().trim().min(1).max(100).regex(/^\P{Cc}*$/u, "Control characters are not allowed");
 
 /** The whole data: URL, so the picture itself may have about 48 KB. */

@@ -3,7 +3,7 @@
 The backend for a multi-company RBAC dashboard with a tamper-evident audit log. Built so far: the database
 foundation (module 1), authentication (module 2), roles, members and invitations (module 3), audit log search,
 verification and export (module 4), hardening with an external audit anchor (module 5), and the control plane of
-Heimdall v2 (pass 1A): departments, a policy proxy and the HR kill-switch. PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
+Heimdall v2: departments, a policy proxy, the HR kill-switch, the daily workspace, just-in-time access and incidents. PostgreSQL 18, Drizzle ORM, Hono and TypeScript.
 
 The browser app, Heimdall (module 6), is in [`web/`](web/README.md) with its own packages and tests.
 
@@ -58,6 +58,11 @@ npm run dev
 | `src/control-plane/pdp.ts` | The policy decision point: every v2 rule, as a pure function |
 | `src/control-plane/pep-proxy.ts` | The policy enforcement point in front of `/api/v2`, the decision ledger and the incidents |
 | `src/control-plane/offboard.ts`, `routes.ts` | The HR kill-switch, and the v2 route table |
+| `drizzle/0012_ems_soc.sql` | v2: expired grants, the posture numbers, incident notes, Auditors in the SOC |
+| `src/ems/routes.ts` | v2: people, desk, work items, approvals, department records, policy exceptions |
+| `src/control-plane/jit.ts`, `incidents.ts` | Just-in-time access, and the incident command center |
+| `src/control-plane/breach-demo.ts` | The public sandbox: no account, no writes |
+| `docs/V2_API_CONTRACT.md` | Every v2 endpoint with its shapes, and the demo personas |
 | `src/seed-demo.ts`, `src/demo-access.ts` | The example company, where it may go, and who counts as a demo account |
 | `src/auth/leaked-passwords.ts` | The Have I Been Pwned lookup |
 | `src/mail.ts`, `src/mail/` | Email interface with console, SMTP and Resend transports |
@@ -72,6 +77,7 @@ npm run dev
 | `test/rbac.test.ts` | Permission matrix, escalation, last Owner, step-up, kill-switch and invitation tests |
 | `test/anchor.test.ts`, `test/hardening.test.ts` | Database rewrite, anchor stores, leaked passwords, headers, CORS, CSRF, clean-up, email |
 | `test/control-plane-v2.test.ts` | v2: decision matrix, both layers between departments, kill-switch, self-approval, ledger |
+| `test/ecosystem-v2.test.ts` | v2: just-in-time access, approvals, exceptions, incidents, the sandbox, placements, the demo seed |
 | `test/avatar.test.ts` | Hostile, oversized and foreign pictures, limits and audit events |
 | `test/audit.test.ts`, `test/audit-api.test.ts` | Tampering, audit access, search, export and CSV formula tests |
 
@@ -171,19 +177,10 @@ An Admin can only act on people, and hand out roles, that rank below Admin. `{id
 All under `/api/v2`, for the company named in the access token. Access depends on the membership's `department` and
 `workspace_tier` (`member`, `admin`, `dept_admin`, `leadership`), not on the v1 role.
 
-| Method and path | Who | Password |
-| --- | --- | --- |
-| `GET /control-plane/decisions?limit=` | Department admins (decisions about their own department) and Leadership (all) | |
-| `POST /control-plane/simulate` with `{ "scenario": ... }` | Every active member, 30 in 10 minutes | |
-| `GET /departments/{department}/records?limit=` | The department, Leadership, or an open just-in-time grant | |
-| `POST /ems/hr/offboard/{membershipId}` | HR's `dept_admin` and Leadership | yes |
-
-Scenarios: `cross_department_read`, `offboarded_token_replay`, `self_approval`. They run the real decision point on the
-caller's own membership, are marked `simulated`, and open no incident.
+Every endpoint, who may use it and what it returns is in [`docs/V2_API_CONTRACT.md`](docs/V2_API_CONTRACT.md).
 
 *Owners are `leadership` in `executive`,* from the moment they become one, and those of existing companies since the v2
-migration. Everyone else starts as `member` of `engineering`. No endpoint places people yet, so until pass 1B use SQL as
-`sentinel_owner`: `update memberships set department = 'hr', workspace_tier = 'dept_admin' where id = '...'`.
+migration. Everyone else starts as `member` of `engineering`, until HR's admin or Leadership places them.
 
 An Owner who hands over the company leaves Leadership with it: they become a `member`, of `engineering` if they were in
 `executive`. An Owner whose role is changed in any other way stays in Leadership until someone places them elsewhere.
@@ -208,7 +205,7 @@ With `NODE_ENV=production` the server refuses to start with development settings
   requested, not that AWS enforces it.
 - For `webhook`, `src/anchor/webhook-store.ts` describes the two calls your service must answer.
 - The server anchors every 15 minutes and cleans up daily. With several servers, one of them does each run. To use cron as
-  well: `npm run job anchor` and `npm run job clean-up`. The anchor job exits with 1 if anything is wrong, so alert on that
+  well: `npm run job anchor`, `npm run job clean-up` and `npm run job expire-jit`. The anchor job exits with 1 if anything is wrong, so alert on that
   and on `ALERT` in the server log. Someone who rewrote the database could also delete the audit event about it.
 - Point the load balancer at `GET /health`. It answers `{"status":"ok"}`, or 503 with `{"status":"unavailable"}`.
 
@@ -239,6 +236,21 @@ transaction to the same department, so a mistake in one layer is caught by the o
 whether a just-in-time grant is open. A path outside the route table is 404, even if someone mounts a handler for it. A
 refusal is also in the hash chain, and one across departments, with a dead token or on one's own request opens a security
 incident that carries the chain's hash. The limit of 100 recorded refusals in 15 minutes applies here too.
+
+**A just-in-time grant stops by the clock.** Row security and the proxy ask the database for open grants at every request, so
+approving, revoking and running out need no job and no new token. A sweep every five minutes only marks what ran out and
+logs it. A grant reads and never writes, lasts at most 48 hours, and nobody decides their own.
+
+**Nobody clears their own name.** An incident can be worked on by Leadership, IT's admin and Auditors, but never by the person whose
+request opened it. A company whose only responder is its Owner should give someone the Auditor role.
+
+**The log says that something happened in a silo, not what.** Auditors of the console read the whole audit log, so events
+about records, work and approvals name the department and the changed fields, never titles, amounts or contents.
+
+**The public breach sandbox cannot be turned against anyone.** It takes only the name of a scenario, makes up its attackers,
+and writes nothing, not even its own rate limit, which is kept in memory (20 a minute for an address, 600 in all).
+
+*Limit:* policy exceptions are recorded and approved by two people, but the decision point does not act on them yet.
 
 **Offboarding ends a person's access in one transaction.** Access tokens carry the membership's `token_version`, and every
 request compares it with the database, so tokens that were already issued stop at once, also those of a session that has

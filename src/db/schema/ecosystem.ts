@@ -2,8 +2,9 @@
  * Heimdall v2: the workforce tables and the control plane's own records. Like every company table they carry
  * organization_id, lead their indexes with it, reference each other through it, and have row security.
  *
- * Three functions in drizzle/0011_ecosystem_v2.sql support the policies: app.current_membership_id(),
- * app.is_people_authority() (Leadership, or the HR department's admin) and app.jit_departments().
+ * Functions in drizzle/0011_ecosystem_v2.sql support the policies: app.current_membership_id(),
+ * app.is_people_authority() (Leadership, or the HR department's admin) and app.jit_departments(). 0012 adds
+ * app.is_incident_responder() (Leadership, the IT department's admin, or an Auditor of the v1 console).
  *
  * Links to a person who may be removed are "set null" for that one column only. Drizzle cannot say so, and its own SQL
  * would clear organization_id as well, so 0011 spells it out: keep that when you generate a migration that touches them.
@@ -23,7 +24,7 @@ export const workItemScope = pgEnum("work_item_scope", ["personal", "team"]);
 export const workItemStatus = pgEnum("work_item_status", ["todo", "in_progress", "done", "cancelled"]);
 export const approvalKind = pgEnum("approval_kind", ["timecard", "expense", "project_access"]);
 /** Shared by everything one person asks for and another decides. */
-export const requestStatus = pgEnum("request_status", ["pending", "approved", "rejected", "cancelled", "revoked"]);
+export const requestStatus = pgEnum("request_status", ["pending", "approved", "rejected", "cancelled", "revoked", "expired"]);
 export const policyDecision = pgEnum("policy_decision", ["ALLOW", "DENY"]);
 export const policySeverity = pgEnum("policy_severity", ["info", "warning", "high", "critical"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "investigating", "contained", "resolved"]);
@@ -177,7 +178,7 @@ export const departmentRecords = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => {
-    const own = sql`${sameCompany(t)} and (${t.department} = ${currentDepartment} or ${isLeadership})`;
+    const own = sql`${sameCompany(t)} and (${isLeadership} or (${t.department} = ${currentDepartment} and ${currentTier} = 'dept_admin'))`;
     return [
       unique("department_records_org_id_key").on(t.organizationId, t.id),
       foreignKey({
@@ -282,8 +283,10 @@ export const policyDecisions = pgTable(
     check("policy_decisions_denial_audited", sql`${t.decision} = 'ALLOW' or ${t.auditEventId} is not null`),
     pgPolicy("policy_decisions_select", {
       for: "select", to: appRole,
+      // Whoever works on an incident also sees the decision behind it. The inner query has the incidents' own row security.
       using: sql`${sameCompany(t)} and (${isLeadership} or (${currentTier} = 'dept_admin'
-        and ${currentDepartment} in (${t.actorDepartment}, ${t.targetDepartment})))`,
+        and ${currentDepartment} in (${t.actorDepartment}, ${t.targetDepartment}))
+        or ${t.id} in (select i.policy_decision_id from security_incidents i))`,
     }),
     pgPolicy("policy_decisions_insert", {
       for: "insert", to: appRole, withCheck: sql`${sameCompany(t)} and ${t.actorUserId} = ${currentUserId}`,
@@ -291,7 +294,7 @@ export const policyDecisions = pgTable(
   ],
 );
 
-/** Opened by the enforcement point itself. Leadership and the IT department's admins work on them. */
+/** Opened by the enforcement point itself. Leadership, the IT department's admin and Auditors work on them. */
 export const securityIncidents = pgTable(
   "security_incidents",
   {
@@ -305,12 +308,12 @@ export const securityIncidents = pgTable(
     /** The audit event's SHA-256 at that moment, so the evidence can be checked against the chain. */
     evidenceHash: bytea("evidence_hash").notNull(),
     resolvedAt: timestamptz("resolved_at"),
+    resolutionNote: text("resolution_note"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => {
-    const responders = sql`${sameCompany(t)} and (${isLeadership}
-      or (${currentDepartment} = 'it' and ${currentTier} in ('admin', 'dept_admin')))`;
+    const responders = sql`${sameCompany(t)} and (select app.is_incident_responder())`;
     return [
       unique("security_incidents_org_id_key").on(t.organizationId, t.id),
       foreignKey({
@@ -324,6 +327,7 @@ export const securityIncidents = pgTable(
       index("security_incidents_org_status_idx").on(t.organizationId, t.status, t.createdAt),
       check("security_incidents_hash_length", sql`octet_length(${t.evidenceHash}) = 32`),
       check("security_incidents_resolved", sql`(${t.status} = 'resolved') = (${t.resolvedAt} is not null)`),
+      check("security_incidents_resolution_explained", sql`${t.status} <> 'resolved' or ${t.resolutionNote} is not null`),
       pgPolicy("security_incidents_select", { for: "select", to: appRole, using: responders }),
       pgPolicy("security_incidents_insert", {
         for: "insert", to: appRole, withCheck: sql`${sameCompany(t)} and ${t.status} = 'open'`,

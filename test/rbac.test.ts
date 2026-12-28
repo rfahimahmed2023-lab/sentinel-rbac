@@ -97,7 +97,7 @@ describe("deny by default", () => {
     const open = [
       "register", "verify-email", "login", "login/biometric", "login/recovery", "password/forgot", "password/reset", "refresh", "logout", "invitations/register",
     ].map((path) => `POST /v1/auth/${path}`);
-    open.push("GET /health");
+    open.push("GET /health", "POST /api/v2/public/breach-demo");
     const routes = app.routes.filter((r) => r.method !== "ALL");
     expect(routes.length).toBeGreaterThan(25);
     for (const { method, path } of routes) {

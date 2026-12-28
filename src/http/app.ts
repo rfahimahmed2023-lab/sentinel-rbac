@@ -357,6 +357,8 @@ export function createApp({ auth, orgs, audit, controlPlane, ping, appOrigin, cl
     orgRoutes.on(route.method, `/:orgId${route.path === "/" ? "" : route.path}`, guard(route));
   }
 
+  // The one address under /api/v2 for people without an account. It has no session to check and touches no company.
+  app.post("/api/v2/public/breach-demo", controlPlane.breachDemo);
   // The proxy comes first and covers the whole prefix, so a handler added below it cannot be reached around it.
   app.use("/api/v2/*", controlPlane.proxy);
   for (const { method, path, handle } of controlPlane.routes) app.on(method, path, handle);

@@ -129,7 +129,7 @@ show the pages but cannot sign in, because the API accepts only `APP_ORIGIN`.
 
 ## 7. Optional: the public live demo
 
-The demo has four accounts, one for each role, and everyone knows their password. Two things keep that safe: the seed refuses to run
+The demo has ten accounts, eight with a password that everyone knows ([list](V2_API_CONTRACT.md#demo-personas)). Two things keep that safe: the seed refuses to run
 here until you ask for it, and the API treats these accounts differently from all others (`guardDemo` in `src/auth/service.ts`).
 
 1. In a shell of the API service (`railway ssh`, or the Shell tab on Render):
@@ -146,7 +146,8 @@ What the API does for every account that ends in `@heimdall.example`:
 
 | | On a public server |
 | --- | --- |
-| Look around as Owner, Admin, Auditor or Member | Yes, with the real permissions of each role |
+| Look around as any of them, in the console and in the v2 workspace | Yes, with the real permissions of each role, department and tier |
+| Clock in, change work, submit, decide, place, offboard, work on incidents | Refused and logged |
 | Check the chain, create an anchor, export the log | Yes, within the usual limits |
 | Invite, change roles, suspend, remove, transfer ownership, rename, create a company | Refused and logged |
 | Change the password or the photo, sign out other visitors | Refused and logged |

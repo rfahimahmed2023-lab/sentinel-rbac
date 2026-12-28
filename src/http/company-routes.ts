@@ -7,7 +7,7 @@ import type { Permission } from "../db/permissions.js";
 import { auditSeverity } from "../db/schema/index.js";
 import type { OrganizationService } from "../orgs/service.js";
 import type { AppEnv } from "./app.js";
-import { body, email, query, shortText } from "./input.js";
+import { body, email, moment, query, shortText } from "./input.js";
 
 /**
  * One endpoint under /v1/orgs/{orgId}. `permission` is required, so a route cannot be added
@@ -25,10 +25,6 @@ export interface CompanyRoute {
   demo?: true;
   handle: (c: Context<AppEnv>) => Promise<Response>;
 }
-
-/** Plain dates are refused, because they leave the time zone open. */
-const moment = z.iso.datetime({ offset: true }).transform((text) => new Date(text))
-  .pipe(z.date().min(new Date("2000-01-01")).max(new Date("2100-01-01")));
 
 const auditFilters = {
   action: z.string().max(100).regex(/^[a-z_]+([.][a-z_]+)+$/, "Use a full action name such as members.removed").optional(),

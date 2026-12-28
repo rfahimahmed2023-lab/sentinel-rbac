@@ -5,6 +5,7 @@ import { limitRate } from "./auth/throttle.js";
 import type { Database } from "./db/client.js";
 
 const DAY_SECONDS = 24 * 60 * 60;
+const JIT_SWEEP_SECONDS = 5 * 60;
 
 /** Deletes expired sign-in data. See app.clean_up() in drizzle/0008_hardening.sql for the times. */
 export async function cleanUp(db: Database) {
@@ -18,6 +19,19 @@ export async function cleanUp(db: Database) {
       removed += Number(rows[0]![table]);
     }
   } while (removed > 0);
+  return total;
+}
+
+/**
+ * Marks just-in-time grants that ran out, and logs each one. Nobody waits for this: access ends at the minute by itself.
+ * See app.expire_jit_grants() in drizzle/0012_ems_soc.sql.
+ */
+export async function expireGrants(db: Database): Promise<number> {
+  let total = 0;
+  for (let expired = -1; expired !== 0; total += expired) {
+    const { rows } = await db.execute<{ n: number }>(sql`select app.expire_jit_grants() as n`);
+    expired = rows[0]!.n;
+  }
   return total;
 }
 
@@ -40,6 +54,7 @@ export function startJobs({ db, anchors, anchorMinutes }: { db: Database; anchor
   const timers = [
     every("anchor", anchorMinutes * 60, anchors.anchorAll),
     every("clean-up", DAY_SECONDS, () => cleanUp(db)),
+    every("expire-jit", JIT_SWEEP_SECONDS, () => expireGrants(db)),
   ];
   return () => timers.forEach(clearInterval);
 }
