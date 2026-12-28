@@ -9,6 +9,7 @@ import { body, isUuid, pageLimit, query } from "../http/input.js";
 import { createOffboarding } from "./offboard.js";
 import { emsRoutes } from "../ems/routes.js";
 import { createBreachDemo } from "./breach-demo.js";
+import { identityRoutes } from "./identity.js";
 import { incidentRoutes } from "./incidents.js";
 import { jitRoutes } from "./jit.js";
 import { type Department, evaluate, type LiveMembership, type PolicyInput } from "./pdp.js";
@@ -85,7 +86,7 @@ export function createControlPlane({ db, auth }: { db: Database; auth: AuthServi
       target: ({ membershipId }) => (isUuid(membershipId) ? "hr" : undefined),
       handle: async (c) => c.json(await offboard(c.var.admission.claims, c.req.param("membershipId")!.toLowerCase(), c.var.info)) },
 
-    ...emsRoutes(), ...jitRoutes(db), ...incidentRoutes(db),
+    ...emsRoutes(), ...identityRoutes(db), ...jitRoutes(db), ...incidentRoutes(db),
   ];
 
   return { routes, proxy: createPepProxy({ db, auth, routes }), breachDemo: createBreachDemo(db) };

@@ -14,7 +14,7 @@ import {
 } from "../db/schema/index.js";
 import { createOutbox, type Mailer } from "../mail.js";
 import { invitationEmail } from "../mail/template.js";
-import { findMember, type Member, outranks, type Power } from "./access.js";
+import { corporateName, findMember, type Member, outranks, type Power } from "./access.js";
 import { createCompany } from "./create-company.js";
 
 const HOUR = 60 * 60;
@@ -267,7 +267,7 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
       read(claims, async (tx) => {
         const like = page.search && `%${page.search.replace(/[\\%_]/g, "\\$&")}%`;
         const rows = await tx.select({
-          id: memberships.id, userId: users.id, name: users.name, email: users.email, avatarUrl: users.avatarUrl,
+          id: memberships.id, userId: users.id, name: corporateName, email: users.email, avatarUrl: memberships.avatarUrl,
           status: memberships.status, joinedAt: memberships.createdAt,
           roles: sql<{ id: string; name: string }[]>`(
             select coalesce(json_agg(json_build_object('id', r.id, 'name', r.name) order by r.name), '[]')
@@ -277,7 +277,7 @@ export function createOrganizationService({ db, mailer, appOrigin, isLeaked }: {
           .where(and(
             eq(memberships.organizationId, claims.organizationId),
             page.after ? gt(memberships.id, page.after) : undefined,
-            like ? or(ilike(users.name, like), ilike(users.email, like)) : undefined,
+            like ? or(ilike(corporateName, like), ilike(users.email, like)) : undefined,
           ))
           .orderBy(asc(memberships.id)).limit(page.limit + 1);
         const members = rows.slice(0, page.limit);

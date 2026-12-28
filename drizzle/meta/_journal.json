@@ -92,6 +92,20 @@
       "when": 1798442338677,
       "tag": "0012_ems_soc",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798449580019,
+      "tag": "0013_corporate_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798450381535,
+      "tag": "0014_leadership_identity",
+      "breakpoints": true
     }
   ]
 }

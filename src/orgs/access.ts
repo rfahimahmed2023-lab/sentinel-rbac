@@ -1,6 +1,10 @@
 import { type SQL, sql } from "drizzle-orm";
 import type { Transaction } from "../db/client.js";
 import type { Permission } from "../db/permissions.js";
+import { memberships, users } from "../db/schema/index.js";
+
+/** What a company calls someone. For queries that have both tables. */
+export const corporateName = sql<string>`coalesce(${memberships.name}, ${users.name})`;
 
 /** What a member, or a set of roles, can do. */
 export interface Power {

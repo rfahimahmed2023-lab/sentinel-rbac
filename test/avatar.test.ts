@@ -52,7 +52,7 @@ describe("a profile picture", () => {
     const { browser, organizationId } = await signUp();
     expect(await browser.send("PATCH", PATH, { avatarUrl })).toMatchObject({ status: 400, body: { error: { code: "invalid_request" } } });
     expect(await mine(browser)).toBeNull();
-    expect(await events(organizationId, "auth.avatar_updated")).toEqual([]);
+    expect(await events(organizationId, "identity.avatar_updated")).toEqual([]);
   });
 
   it("belongs to the person in the token: there is no way to name someone else", async () => {
@@ -76,9 +76,9 @@ describe("a profile picture", () => {
     expect((await browser.send("DELETE", PATH)).status).toBe(204);
     expect((await browser.send("DELETE", PATH)).status).toBe(204);
     expect(await mine(browser)).toBeNull();
-    const [updated, removed] = [await events(organizationId, "auth.avatar_updated"), await events(organizationId, "auth.avatar_removed")];
-    expect(updated).toMatchObject([{ outcome: "success", actor_user_id: userId, target_id: userId, changes: { type: "image/jpeg", bytes: 1000 } }]);
-    expect(removed).toMatchObject([{ outcome: "success", actor_user_id: userId, changes: {} }]);
+    const [updated, removed] = [await events(organizationId, "identity.avatar_updated"), await events(organizationId, "identity.avatar_removed")];
+    expect(updated).toMatchObject([{ outcome: "success", actor_user_id: userId, target_id: userId, changes: { from: null, to: { type: "image/jpeg", bytes: 1000 } } }]);
+    expect(removed).toMatchObject([{ outcome: "success", actor_user_id: userId, changes: { from: { type: "image/jpeg", bytes: 1000 }, to: null } }]);
     expect(JSON.stringify([updated, removed])).not.toContain("base64");
     expect((await browser.post(`/orgs/${organizationId}/audit-events/verify`)).body.valid).toBe(true);
   });

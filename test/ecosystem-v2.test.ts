@@ -600,7 +600,7 @@ describe("every v2 route", () => {
   });
 
   it("but the sandbox needs a token, and dies with an offboarded one", async () => {
-    expect(routes.length).toBe(28);
+    expect(routes.length).toBe(29);
     const c = await workforce({ victim: ["hr", "leadership"] });
     await c.victim.browser.stepUp();
     await c.boss.browser.post(`${V2}/ems/hr/offboard/${c.victim.membershipId}`);

@@ -68,6 +68,7 @@ describe("what the page offers", () => {
       }
       expect([who, standing.people]).toEqual([who, allows("hr.offboard", { targetDepartment: "hr" })]);
       expect([who, standing.people]).toEqual([who, allows("placement.set", { targetDepartment: "hr", subjectMembershipId: "m-ann" })]);
+      expect([who, standing.people]).toEqual([who, allows("identity.update", { targetDepartment: "hr" })]);
       expect([who, standing.responder, standing.decisions, standing.leadership]).toEqual([who, allows("soc.respond"), allows("decisions.read"), allows("exception.manage")]);
       for (const by of ["me", "ann"]) expect([who, by, standing.responder && !standing.caused(incident("i", by))]).toEqual([who, by, allows("soc.triage", { causedByUserId: by })]);
     }

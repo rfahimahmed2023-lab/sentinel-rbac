@@ -64,6 +64,12 @@ export const memberships = pgTable(
     department: department("department").notNull().default("engineering"),
     workspaceTier: workspaceTier("workspace_tier").notNull().default("member"),
     offboardedAt: timestamptz("offboarded_at"),
+    /**
+     * The corporate identity, set by HR and Leadership only: see app.guard_corporate_identity() in drizzle/0013. It is kept
+     * here and not on the account, so that no company changes how another one sees a person. Without a name, the account's counts.
+     */
+    name: text("name"),
+    avatarUrl: text("avatar_url"),
     /** Access tokens carry the value they were issued with. Raising it ends all of them at once. */
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: createdAt(),
@@ -71,6 +77,8 @@ export const memberships = pgTable(
   },
   (t) => [
     check("memberships_offboarded_is_suspended", sql`${t.offboardedAt} is null or ${t.status} = 'suspended'`),
+    // As in identity.ts, with the semicolon spelled out for drizzle-kit.
+    check("memberships_avatar_small_image", sql`${t.avatarUrl} ~ '^data:image/(webp|jpeg|png)\\u003Bbase64,[A-Za-z0-9+/]+={0,2}$' and octet_length(${t.avatarUrl}) <= 65536`),
     unique("memberships_org_user_key").on(t.organizationId, t.userId),
     unique("memberships_org_id_key").on(t.organizationId, t.id),
     index("memberships_user_idx").on(t.userId),

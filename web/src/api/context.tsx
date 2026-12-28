@@ -62,19 +62,6 @@ export function usePermissionsQuery() {
   });
 }
 
-/** The signed-in person's own picture. Null removes it. Everything that shows people is asked for again. */
-export function useSetAvatar() {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (avatarUrl: string | null) => {
-      await (avatarUrl ? api.call("/v1/auth/me/avatar", { method: "PATCH", body: { avatarUrl } }) : api.call("/v1/auth/me/avatar", { method: "DELETE" }));
-      queryClient.setQueryData<Me>(["me"], (me) => me && { ...me, user: { ...me.user, avatarUrl } });
-    },
-    onSettled: () => queryClient.invalidateQueries(),
-  });
-}
-
 /** Asking without the permission would be refused and logged, so nothing is sent until it is known. */
 const useMay = (permission: Permission) => usePermissions()?.has(permission) ?? false;
 

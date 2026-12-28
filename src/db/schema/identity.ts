@@ -19,7 +19,7 @@ export const users = pgTable(
     email: text("email").notNull(),
     name: text("name").notNull(),
     passwordHash: text("password_hash").notNull(),
-    /** A small picture as a data: URL. The API checks what is inside, and the database holds the shape and size. */
+    /** No longer read or written: photos belong to the membership since drizzle/0013, which copied them. */
     avatarUrl: text("avatar_url"),
     status: userStatus("status").notNull().default("active"),
     emailVerifiedAt: timestamptz("email_verified_at"),

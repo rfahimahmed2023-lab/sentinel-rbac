@@ -74,5 +74,15 @@ export function useV2Change<Input, Output = unknown>(change: (api: ApiClient, in
     onSettled: () => Promise.all(["v2", "audit", "audit-latest"].map((part) => queryClient.invalidateQueries({ queryKey: [organizationId, part] }))),
   });
 }
+/** Changes a person's name or photo. Null removes the photo. Names and faces are on every page, so all of it is asked for again. */
+export function useSetIdentity(membershipId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name?: string; avatarUrl?: string | null }) => api.call(`${V2}/ems/members/${membershipId}/identity`, { method: "PATCH", body }),
+    onError: (error) => { if (isRefusal(error)) cue("deny"); },
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+}
 /** The proxy said no. */
 export const isRefusal = (error: unknown) => error instanceof ApiError && error.code === "forbidden";

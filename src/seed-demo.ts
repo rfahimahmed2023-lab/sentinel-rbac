@@ -4,15 +4,15 @@
  * is missing: people, and examples in every part of the workspace that has none.
  */
 import { randomBytes } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { createAnchorService } from "./anchor/service.js";
 import { createAuditService } from "./audit/service.js";
 import { hashPassword } from "./auth/password.js";
 import { createAuthService } from "./auth/service.js";
 import { loadConfig } from "./config.js";
 import { createControlPlane } from "./control-plane/routes.js";
-import { connect } from "./db/client.js";
-import { users } from "./db/schema/index.js";
+import { connect, withContext } from "./db/client.js";
+import { memberships, users } from "./db/schema/index.js";
 import { demoAccess } from "./demo-access.js";
 import { createApp } from "./http/app.js";
 import type { Mail } from "./mail.js";
@@ -111,6 +111,10 @@ async function workspace() {
 
   type Colleague = { membershipId: string; email: string; department: string; workspaceTier: string; offboardedAt: string | null };
   const colleagues = async () => (await owner<{ members: Colleague[] }>("GET", `${V2}/ems/members?limit=100`)).members;
+  // Everyone gets their own name back, and on a public server nobody keeps a photo that a visitor chose.
+  await withContext(db, { organizationId: activeOrganizationId, workspaceTier: "leadership" }, (tx) =>
+    tx.update(memberships).set({ name: null, ...(access === "public" && { avatarUrl: null }) })
+      .where(inArray(memberships.userId, tx.select({ id: users.id }).from(users).where(inArray(users.email, [OWNER, ...PEOPLE].map(({ email }) => email))))));
   const before = await colleagues();
   for (const persona of PERSONAS) {
     const found = before.find(({ email }) => email === persona.email);
@@ -171,9 +175,9 @@ async function seed() {
   const [visitor] = await db.select({ id: users.id }).from(users).where(eq(users.email, VISITOR.email));
   if (visitor) {
     await db.update(users).set(OWNER).where(eq(users.email, FORMER_OWNER_EMAIL));
-    // An earlier version of this file or a visitor may have set another password, and a visitor another photo.
+    // An earlier version of this file or a visitor may have set another password.
     for (const { email } of [OWNER, ...PEOPLE]) {
-      await db.update(users).set({ passwordHash: await hashPassword(passwordOf(email)), ...(access === "public" && { avatarUrl: null }) }).where(eq(users.email, email));
+      await db.update(users).set({ passwordHash: await hashPassword(passwordOf(email)) }).where(eq(users.email, email));
     }
     return console.log(`The demo company was already there, and its accounts are restored. ${WHO}`);
   }

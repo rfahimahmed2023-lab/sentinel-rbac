@@ -59,6 +59,7 @@ npm run dev
 | `src/control-plane/pep-proxy.ts` | The policy enforcement point in front of `/api/v2`, the decision ledger and the incidents |
 | `src/control-plane/offboard.ts`, `routes.ts` | The HR kill-switch, and the v2 route table |
 | `drizzle/0012_ems_soc.sql` | v2: expired grants, the posture numbers, incident notes, Auditors in the SOC |
+| `src/control-plane/identity.ts`, `drizzle/0013_corporate_identity.sql`, `0014_leadership_identity.sql` | v2: names and photos, governed by HR and Leadership in each company, and Leadership's by Leadership alone |
 | `src/ems/routes.ts` | v2: people, desk, work items, approvals, department records, policy exceptions |
 | `src/control-plane/jit.ts`, `incidents.ts` | Just-in-time access, and the incident command center |
 | `src/control-plane/breach-demo.ts` | The public sandbox: no account, no writes |
@@ -78,6 +79,7 @@ npm run dev
 | `test/anchor.test.ts`, `test/hardening.test.ts` | Database rewrite, anchor stores, leaked passwords, headers, CORS, CSRF, clean-up, email |
 | `test/control-plane-v2.test.ts` | v2: decision matrix, both layers between departments, kill-switch, self-approval, ledger |
 | `test/ecosystem-v2.test.ts` | v2: just-in-time access, approvals, exceptions, incidents, the sandbox, placements, the demo seed |
+| `test/identity.test.ts` | Names and photos: who may change them, refusals and incidents, the log, other companies, the demo |
 | `test/avatar.test.ts` | Hostile, oversized and foreign pictures, limits and audit events |
 | `test/audit.test.ts`, `test/audit-api.test.ts` | Tampering, audit access, search, export and CSV formula tests |
 
@@ -99,7 +101,7 @@ All under `/v1/auth`. Every request except `GET` must carry the dashboard's `Ori
 | `POST /logout` | Cookie | Ends the session |
 | `POST /switch-organization` | Access token | Access token for another of the user's companies |
 | `GET /me` | Access token | User, companies and active company |
-| `PATCH /me/avatar`, `DELETE /me/avatar` | Access token | Sets or removes the own profile photo |
+| `PATCH /me/avatar`, `DELETE /me/avatar` | Access token | Sets or removes the own profile photo. For HR's Department Admin and Leadership only: the v2 policy decides, and everyone else is refused |
 | `GET /sessions`, `DELETE /sessions/{id}` | Access token | List and end own devices |
 | `POST /password/forgot`, `POST /password/reset` | | Reset by email |
 | `POST /password/change` | Access token and current password | Changes it and signs out other devices |
@@ -367,8 +369,8 @@ blocks everything, `X-Frame-Options: DENY`, `nosniff`, no referrer and, on https
 have 65 KB.
 
 **A profile photo can only be a picture.** It is a `data:` URL of at most 64 KB, WebP, JPEG or PNG, and its first bytes must
-match its type. SVG is refused because it can carry scripts. A person can change it 20 times an hour, only their own, and each
-change is in the audit log with its type and size but not the picture.
+match its type. SVG is refused because it can carry scripts. Only HR's Department Admin and Leadership
+can change one, 20 an hour, in their own company, and only Leadership one of Leadership. Each change is in the audit log with its type and size but not the picture.
 
 *Limit:* `GET /members` returns the photos inside the list, so a full page of large photos weighs a few megabytes. With many
 people, move them to a file store.

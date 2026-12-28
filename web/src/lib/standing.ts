@@ -17,7 +17,7 @@ export function standingOf(me: Colleague, permissions: ReadonlySet<Permission>) 
     me, leadership,
     reads: (of: Department) => leadership || department === of,
     writes: (of: Department) => leadership || heads(of),
-    /** Places and offboards people. */
+    /** Places and offboards people, and governs their names and photos. */
     people: leadership || heads("hr"),
     /** Works on incidents, and sees the posture. */
     responder: leadership || heads("it") || (permissions.has("audit.read") && !permissions.has("members.invite")),

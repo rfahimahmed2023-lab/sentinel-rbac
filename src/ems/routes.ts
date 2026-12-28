@@ -13,7 +13,7 @@ import {
 } from "../db/schema/index.js";
 import type { AppEnv } from "../http/app.js";
 import { body, isUuid, longText, moment, notEmpty, pageLimit, query, shortText } from "../http/input.js";
-import { findMember } from "../orgs/access.js";
+import { corporateName, findMember } from "../orgs/access.js";
 import { lockCompany } from "../orgs/service.js";
 
 const departments = z.enum(department.enumValues);
@@ -120,7 +120,7 @@ export const emsRoutes = (): PolicyRoute[] => [
       const { limit, after } = query(c, schemas.members);
       const { claims, run } = c.var.admission;
       const rows = await run((tx) => tx.select({
-        membershipId: memberships.id, userId: users.id, name: users.name, email: users.email, department: memberships.department,
+        membershipId: memberships.id, userId: users.id, name: corporateName, email: users.email, department: memberships.department,
         workspaceTier: memberships.workspaceTier, status: memberships.status, offboardedAt: memberships.offboardedAt,
         isMe: sql<boolean>`${memberships.userId} = ${claims.userId}`,
       }).from(memberships).innerJoin(users, eq(users.id, memberships.userId))

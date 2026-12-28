@@ -1,4 +1,4 @@
-import { ArrowRight, LockKeyhole, LockKeyholeOpen, MapPin, Pencil, Plus, PowerOff, ShieldX, Trash2 } from "lucide-react";
+import { ArrowRight, IdCard, LockKeyhole, LockKeyholeOpen, MapPin, Pencil, Plus, PowerOff, ShieldX, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { useApi, useMembers } from "../api/context";
@@ -13,6 +13,7 @@ import { Accent, Badge, PageHeader, Segments } from "../ui/bits";
 import { Button, buttonStyle, IconButton } from "../ui/button";
 import { AlertDialog, Modal, ModalActions, ModalBody } from "../ui/dialog";
 import { Field, Select } from "../ui/field";
+import { IdentityDrawer } from "../ui/identity";
 import { Empty, ErrorNote, ErrorPanel, SkeletonRows } from "../ui/states";
 import { Toast } from "../ui/toast";
 import { UserAvatar } from "../ui/user-avatar";
@@ -177,13 +178,17 @@ function People({ standing }: { standing: Standing }) {
   const { data, error, refetch } = useColleagues();
   const roles = useMembers().data?.members;
   const [placing, setPlacing] = useState<Colleague | null>(null);
+  const [editing, setEditing] = useState<Colleague | null>(null);
   const [leaving, setLeaving] = useState<Colleague | null>(null);
   const [gone, setGone] = useState<{ name: string; result: Offboarded } | null>(null);
   const offboard = useV2Change((api, id: string) => api.call<Offboarded>(`${V2}/ems/hr/offboard/${id}`, { method: "POST", stepUp: true }));
+  const picture = (person: Colleague) => roles?.find((one) => one.userId === person.userId)?.avatarUrl ?? null;
   const isOwner = (person: Colleague) => { const member = roles?.find((one) => one.userId === person.userId); return member !== undefined && mainRole(member) === "owner"; };
+  /** Leadership's names, photos and places are for Leadership alone. */
+  const above = (person: Colleague) => !standing.leadership && !person.isMe && (person.workspaceTier === "leadership" || isOwner(person));
   /** Why nothing can be done here, or null. */
   const barred = (person: Colleague) => person.offboardedAt ? `Offboarded ${formatDay(person.offboardedAt)}` : person.isMe ? "This is you"
-    : !standing.leadership && (person.workspaceTier === "leadership" || isOwner(person)) ? "Only Leadership can change this" : null;
+    : above(person) ? "Only Leadership can change this" : null;
   if (error && !data) return <ErrorPanel error={error} onRetry={() => void refetch()} />;
   return (
     <Block title="People and their places">
@@ -194,10 +199,11 @@ function People({ standing }: { standing: Standing }) {
               const why = barred(person);
               return (
                 <li key={person.membershipId} className={`row-lazy flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 md:flex-nowrap md:px-6 ${person.offboardedAt ? "text-muted" : ""}`}>
-                  <UserAvatar name={person.name} />
+                  <UserAvatar name={person.name} url={picture(person)} />
                   <div className="min-w-0 flex-1 basis-[200px]"><div className="flex items-center gap-2"><span className="truncate font-semibold">{person.name}</span>{person.status === "suspended" && !person.offboardedAt && <Badge tone="gold">Suspended</Badge>}</div><div className="truncate text-cell text-muted">{person.email}</div></div>
                   <div className="text-cell md:w-[240px]"><Placement department={person.department} tier={person.workspaceTier} /></div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full md:w-[280px] md:justify-end">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full md:w-[390px] md:justify-end">
+                    {!person.offboardedAt && !above(person) && <ChangeButton onClick={() => setEditing(person)}><IdCard className="size-4" aria-hidden />Identity{" "}<span className="sr-only">{`${person.name}`}</span></ChangeButton>}
                     {why ? <span className="text-cell text-muted">{why}</span> : <>
                       <ChangeButton onClick={() => setPlacing(person)}><MapPin className="size-4" aria-hidden />Place{" "}<span className="sr-only">{`${person.name}`}</span></ChangeButton>
                       <ChangeButton look="danger" onClick={() => setLeaving(person)}><PowerOff className="size-4" aria-hidden />Offboard{" "}<span className="sr-only">{`${person.name}`}</span></ChangeButton>
@@ -209,6 +215,7 @@ function People({ standing }: { standing: Standing }) {
           </ul>
         )}
       </div>
+      {editing && <IdentityDrawer person={{ membershipId: editing.membershipId, name: editing.name, avatarUrl: picture(editing) }} onClose={() => setEditing(null)} />}
       {placing && <PlacementDrawer person={placing} standing={standing} onClose={() => setPlacing(null)} />}
       {leaving && (
         <AlertDialog title={`Offboard ${leaving.name}?`} confirm="Offboard now" onClose={() => setLeaving(null)}

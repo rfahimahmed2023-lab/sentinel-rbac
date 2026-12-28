@@ -11,7 +11,7 @@ Start the API first (`npm run dev` in the parent folder, on port 3000). Then, he
 npm install
 npm run dev        # http://localhost:5173, the API's APP_ORIGIN
 npm test
-npm run build      # type check, then dist/
+npm run build      # type check of src/ alone, then dist/. `npm run typecheck` covers the tests too
 npm run preview    # serves dist/ with the production security headers
 ```
 
@@ -197,6 +197,9 @@ loses it, the system asks for reduced motion (then nothing moves), and the audit
 - **Text from people** is always shown as text. Invisible and direction-changing characters are spelled out.
 - **Content Security Policy** is part of each build: no inline scripts or styles, no `eval`, and no connection except to the API.
   `data:` is allowed for images only, because profile photos are embedded.
+- **Names and photos** are changed by HR and Leadership only, under Department silos or on their own profile, and those of
+  Leadership by Leadership alone. Everyone else sees who
+  governs them and no control, because a try is a security incident.
 - **Profile photos** are drawn again as a 256-pixel square before they are sent, which also drops the place and time stored in
   the file. Only embedded WebP, JPEG and PNG pictures are ever shown, never an address on another server.
 - **Errors** from inside the server show one general sentence. Builds have no source maps.

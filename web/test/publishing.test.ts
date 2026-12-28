@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import packageJson from "../package.json";
 import { HOME_TITLE } from "../src/lib/hooks";
 
 /** What search engines and link previews read. They see the files as they are, before any script has run. */
@@ -69,4 +70,14 @@ describe("the published page", () => {
     for (const words of ["<h1>", "role-based access control", "audit log", "Fahim Ahmed Rafi", "needs JavaScript"]) expect(text).toContain(words);
     expect(text).not.toMatch(/<(script|style|img|iframe)|style=/);
   });
+});
+
+/** Vercel gets this folder and nothing around it. The tests compare with the API next door, so the build must leave them out. */
+it("builds without a file from outside this folder", () => {
+  expect(packageJson.scripts.build).toBe("tsc -p tsconfig.build.json && vite build");
+  expect(JSON.parse(readFileSync("tsconfig.build.json", "utf8")).include).toEqual(["src", "vite.config.ts"]);
+  expect(JSON.parse(readFileSync("tsconfig.json", "utf8")).include).toContain("test");
+  const outside = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((path) => /[.]tsx?$/.test(path)
+    && [...readFileSync(`src/${path}`, "utf8").matchAll(/(?:from|import)\s*\(?"([.][^"]+)"/g)].some(([, to]) => new URL(to!, `file:///web/src/${path}`).pathname.startsWith("/web/") === false));
+  expect(outside).toEqual([]);
 });

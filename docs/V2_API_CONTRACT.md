@@ -11,7 +11,7 @@ For the Milestone 2 frontend. A test fails if a route is missing here. The shape
 | Access token | `Authorization: Bearer <accessToken>` from `POST /v1/auth/login`. It names one company, so no path does |
 | Step-up | Routes marked **password** need `X-Step-Up-Token` from `POST /v1/auth/step-up` with `{ password }`. Valid for 5 minutes |
 | Changes | Everything but `GET` needs `Content-Type: application/json` if it has a body, and the dashboard's `Origin` (browsers send it) |
-| Strict | An unknown field or query parameter is a 400. Bodies are at most 16 KB |
+| Strict | An unknown field or query parameter is a 400. Bodies are at most 16 KB, or 65 KB where a photo can be sent |
 | Lists | Newest first. `limit` is 1 to 100, normally 50. Only `/ems/members` has further pages |
 
 Every error is `{ "error": { "code": string, "message": string } }`. The message can be shown to people.
@@ -48,6 +48,7 @@ type Person = { membershipId: uuid; name: string };
 | Decide just-in-time requests, never their own | | | for their dept | all | |
 | Revoke a grant | | | for their dept | all | HR's Department Admin |
 | Place and offboard people | | | HR only | all | |
+| Change a name or photo, their own included | | | HR only, but not Leadership's | all | |
 | Policy exceptions | | | | yes | |
 | Decision feed | | | about their dept | all | |
 | See incidents and posture | | | IT only | yes | Auditor |
@@ -67,6 +68,23 @@ Query `limit`, `after`. The directory. The entry with `isMe` holds the signed-in
 Body `{ department: Department; workspaceTier: WorkspaceTier }`, both required. Returns `{ membershipId, department, workspaceTier }`.
 Works at once, without a new token. 403 for one's own placement, for HR giving `leadership`, and for HR moving Leadership or an
 Owner. 409 `already_offboarded`.
+
+### `PATCH /api/v2/ems/members/:membershipId/identity`
+The corporate identity: the name and photo a person has in this company. PDP action `identity.update`. Only HR's Department Admin and
+Leadership, for anyone in the company and for themselves. The identity of an Owner or a member of Leadership is for Leadership alone.
+```ts
+// Body: { name?: string; avatarUrl?: string | null } — at least one. null removes the photo
+{ membershipId: uuid; name: string; avatarUrl: string | null }
+```
+`name` has up to 100 characters. `avatarUrl` is a `data:` URL of a WebP, JPEG or PNG picture up to about 48 KB. 409 `already_offboarded`.
+429 after 20 photos or 60 names an hour.
+
+- **Everyone else gets 403 `forbidden`, and each try opens a high incident** (`identity.not_authorized`). So does HR trying
+  it on Leadership (`identity.leadership_only`). Show no control where it would be refused.
+- `PATCH` and `DELETE /v1/auth/me/avatar`, with which people once changed their own photo, pass the same decision.
+- The log gets `identity.name_updated` with the name before and after, and `identity.avatar_updated` or `identity.avatar_removed` with
+  type and size before and after, never the picture. The target is the user, and `changes.membership_id` the membership.
+- Each company has its own name and photo of a person. No other company sees a change, and `GET /v1/auth/me` answers for the open one.
 
 ### `POST /api/v2/ems/hr/offboard/:membershipId` · **password**
 No body. The kill-switch: it cannot be undone. To bring someone back, remove the member in the v1 console and invite them again.

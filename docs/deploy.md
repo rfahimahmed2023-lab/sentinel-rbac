@@ -150,7 +150,7 @@ What the API does for every account that ends in `@heimdall.example`:
 | Clock in, change work, submit, decide, place, offboard, work on incidents | Refused and logged |
 | Check the chain, create an anchor, export the log | Yes, within the usual limits |
 | Invite, change roles, suspend, remove, transfer ownership, rename, create a company | Refused and logged |
-| Change the password or the photo, sign out other visitors | Refused and logged |
+| Change a name, a photo or the password, sign out other visitors | Refused and logged |
 | Emails to a demo account, for example "Forgot password" | Never sent |
 | IP address of a visitor | Not in the audit log, the export or the device list. Only the limits on requests keep it, for up to 30 days |
 | Browser of a visitor | Only its kind, such as Chrome on macOS |

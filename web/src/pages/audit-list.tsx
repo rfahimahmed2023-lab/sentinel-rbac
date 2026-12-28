@@ -113,7 +113,8 @@ const REAL_REASON: Record<string, string> = {
 
 /** Everything the chain recorded about one event, including plain-English tamper diagnosis if broken. */
 export function EventInspector({ event, company, onClose, tamper = null, verification }: { event: AuditEvent; company: string; onClose: () => void; tamper?: TamperReport | null; verification?: Verification | undefined }) {
-  const person = usePeople()(event);
+  const people = usePeople();
+  const person = people(event);
   const { demo } = useSession();
   const isSimulatedBreak = tamper?.caughtAt === event.sequence;
   const isSimulatedDownstream = tamper !== null && event.sequence > tamper.caughtAt;
@@ -121,7 +122,7 @@ export function EventInspector({ event, company, onClose, tamper = null, verific
   const steps = [
     { label: "Actor", main: person, more: company },
     { label: "Action", main: eventActionTitle(event), more: event.action },
-    { label: "Resource", main: event.targetType ? visible(event.targetType.replaceAll("_", " ")) : "None", more: event.targetId ? shortId(event.targetId) : "" },
+    { label: "Resource", main: event.targetType === "user" && event.targetId ? people({ actorId: event.targetId, actorType: "user" }) : event.targetType ? visible(event.targetType.replaceAll("_", " ")) : "None", more: event.targetId ? shortId(event.targetId) : "" },
   ];
   return (
     <Modal title={`Event ${event.sequence}`} shape="proof" onClose={onClose}>

@@ -13,7 +13,7 @@ export type PolicyAction =
   | "workspace.use"
   | "work.write" | "records.read" | "records.write" | "request.decide"
   | "jit.decide" | "jit.revoke"
-  | "placement.set" | "hr.offboard"
+  | "placement.set" | "hr.offboard" | "identity.update"
   | "exception.manage" | "exception.approve"
   | "soc.respond" | "soc.triage" | "decisions.read" | "breach.simulate";
 
@@ -46,9 +46,12 @@ export interface PolicyInput {
   requesterMembershipId?: string;
   /** For request.decide, if it is an expense. */
   amountCents?: number;
-  /** For placement.set: who is being placed, and whether into Leadership. */
+  /** For placement.set and identity.update: whom it is about. */
   subjectMembershipId?: string;
+  /** For placement.set. */
   intoLeadership?: boolean;
+  /** For identity.update: they are an Owner or in Leadership. */
+  subjectInLeadership?: boolean;
   /** For soc.triage: whose refused request opened the incident. */
   causedByUserId?: string;
   /** Has the Auditor role of the v1 console. */
@@ -177,6 +180,16 @@ export function evaluate(input: PolicyInput): PolicyResult {
       }
       if (!input.hasRecentStepUp) return stepUp();
       return allow("offboard.authorized", "HR's admin or Leadership, with a fresh password check.");
+
+    // High for everyone else, whatever their department: a changed name or face is how one person passes for another.
+    case "identity.update":
+      if (!isPeopleAuthority(membership)) {
+        return deny("identity.not_authorized", "high", `${membership.department} ${membership.workspaceTier} tried to change a corporate name or photo.`);
+      }
+      if (input.subjectInLeadership && !leadership && input.subjectMembershipId !== membership.id) {
+        return deny("identity.leadership_only", "high", "HR tried to change the name or photo of an Owner or a member of Leadership.");
+      }
+      return allow("identity.people_authority", "HR's admin or Leadership governs names and photos.");
 
     case "decisions.read":
       if (leadership || membership.workspaceTier === "dept_admin") return allow("decisions.admin", "May see the decision ledger.");

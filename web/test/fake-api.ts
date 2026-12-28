@@ -50,7 +50,6 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true, guardDe
     live.set(accessToken, me);
     return { body: { accessToken, expiresIn: 900, organizationId, ...(guardDemo && me.id.startsWith("demo-") && { demo: true }) } };
   };
-  let avatarUrl: string | null = null;
   const steppedUp = (call: Call) => (call.headers.get("X-Step-Up-Token") === "step-up-secret" ? undefined : refusal(403, "step_up_required"));
   const org = () => `/v1/orgs/${organizationId}`;
 
@@ -76,11 +75,10 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true, guardDe
       return refusal(403, "forbidden");
     }
     switch (key) {
-      case "GET /v1/auth/me": return { body: { user: { id: caller.id, email: caller.email, name: caller.name, avatarUrl }, organizations: [COMPANY, OTHER], activeOrganizationId: organizationId } };
+      case "GET /v1/auth/me": return { body: { user: { id: caller.id, email: caller.email, name: caller.id === "me" ? members[0]!.name : caller.name, avatarUrl: members[0]!.avatarUrl }, organizations: [COMPANY, OTHER], activeOrganizationId: organizationId } };
       case "POST /v1/auth/step-up": return body?.password === PASSWORD ? { body: { stepUpToken: "step-up-secret", expiresIn: 300 } } : refusal(403, "wrong_password", "The password is incorrect.");
       case "POST /v1/auth/switch-organization": organizationId = body!.organizationId as string; return token();
-      case "PATCH /v1/auth/me/avatar": members[0]!.avatarUrl = avatarUrl = body!.avatarUrl as string; return { body: { avatarUrl } };
-      case "DELETE /v1/auth/me/avatar": members[0]!.avatarUrl = avatarUrl = null; return { status: 204 };
+      case "DELETE /v1/auth/me/avatar": return { status: 204 };
       case "GET /v1/auth/sessions": return { body: { sessions: [
         { id: "s1", ip: "10.0.0.1", userAgent: "Mozilla/5.0 (Macintosh; Mac OS X) Chrome/140", createdAt: "2026-12-20T10:00:00Z", lastSeenAt: "2026-12-20T10:00:00Z", current: true },
         { id: "s2", ip: "10.0.0.2", userAgent: "Mozilla/5.0 (iPhone) Safari/600", createdAt: "2026-12-20T10:00:00Z", lastSeenAt: "2026-12-20T10:00:00Z", current: false }] } };
@@ -96,6 +94,8 @@ export function fakeApi({ role = "owner" as SystemRole, signedIn = true, guardDe
       case "POST /audit-events/export": return steppedUp(call) ?? { body: "[]", headers: { "X-Event-Count": "3" } };
       case "POST /invitations": return steppedUp(call) ?? { status: 201, body: {} };
     }
+    const governed = /^PATCH \/api\/v2\/ems\/members\/(.+)\/identity$/.exec(key);
+    if (governed) return { body: Object.assign(members.find(({ id }) => id === governed[1])!, body) };
     if (/^(PUT|PATCH|DELETE) \/members\//.test(key)) return steppedUp(call) ?? { status: 204 };
     if (/^DELETE \/v1\/auth\/sessions\//.test(key)) return { status: 204 };
     return refusal(404, "not_found");

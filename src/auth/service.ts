@@ -7,7 +7,7 @@ import type { LiveMembership } from "../control-plane/pdp.js";
 import { isDemoEmail, maskVisitor } from "../demo-access.js";
 import { createOutbox, type Mailer } from "../mail.js";
 import { confirmationEmail, passwordResetEmail } from "../mail/template.js";
-import { findMember, type Member } from "../orgs/access.js";
+import { corporateName, findMember, type Member } from "../orgs/access.js";
 import { createCompany } from "../orgs/create-company.js";
 import {
   ACCESS_TOKEN_LIFETIME_SECONDS, type AccessClaims, BIOMETRIC_LIFETIME_SECONDS, signAccessToken,
@@ -668,28 +668,14 @@ export function createAuthService({ db, jwtKey, mailer, appOrigin, isLeaked, min
 
     async me(claims: AccessClaims) {
       return withContext(db, { userId: claims.userId }, async (tx) => {
-        const [user] = await tx.select({ id: users.id, email: users.email, name: users.name, avatarUrl: users.avatarUrl })
-          .from(users).where(eq(users.id, claims.userId));
+        // As the company they are in knows them. Without one, by the name of the account.
+        const [user] = await tx.select({ id: users.id, email: users.email, name: corporateName, avatarUrl: memberships.avatarUrl })
+          .from(users).leftJoin(memberships, and(eq(memberships.userId, users.id), sql`${memberships.organizationId} = ${claims.organizationId}`))
+          .where(eq(users.id, claims.userId));
         return {
           user: user!, activeOrganizationId: claims.organizationId,
           organizations: (await companiesOf(tx, claims.userId)).map(({ tokenVersion: _, ...company }) => company),
         };
-      });
-    },
-
-    /** Sets or removes the person's own picture. The log gets its type and size, not the picture. */
-    async setAvatar(claims: AccessClaims, avatarUrl: string | null, info: RequestInfo): Promise<void> {
-      await limitRate(db, `avatar:${claims.userId}`, 20, 60 * 60);
-      await db.transaction(async (tx) => {
-        const changed = await tx.update(users).set({ avatarUrl })
-          .where(and(eq(users.id, claims.userId), sql`${users.avatarUrl} is distinct from ${avatarUrl}`))
-          .returning({ id: users.id });
-        if (!changed.length) return;
-        const [type, data] = avatarUrl?.slice("data:".length).split(";base64,") ?? [];
-        await auditEverywhere(tx, info, claims.userId, claims.userId, {
-          action: avatarUrl ? "auth.avatar_updated" : "auth.avatar_removed", outcome: "success", sessionId: claims.sessionId,
-          ...(data && { changes: { type, bytes: Buffer.byteLength(data, "base64") } }),
-        });
       });
     },
 

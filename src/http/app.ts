@@ -13,12 +13,13 @@ import type { AuthService, SignedIn } from "../auth/service.js";
 import { SESSION_LIFETIME_MS } from "../auth/sessions.js";
 import type { RequestInfo } from "../auth/trail.js";
 import type { Admission } from "../control-plane/pep-proxy.js";
+import { IDENTITY_PATH, OWN_AVATAR_PATH } from "../control-plane/identity.js";
 import type { ControlPlane } from "../control-plane/routes.js";
 import { maskVisitor } from "../demo-access.js";
 import type { Member } from "../orgs/access.js";
 import type { CompanyClaims, OrganizationService } from "../orgs/service.js";
 import { type CompanyRoute, companyRoutes } from "./company-routes.js";
-import { anyPassword, avatar, bearerToken, body, email, MAX_AVATAR_CHARS, newPassword, shortText, token } from "./input.js";
+import { anyPassword, bearerToken, body, email, MAX_AVATAR_CHARS, newPassword, shortText, token } from "./input.js";
 
 export type AppEnv = {
   Variables: {
@@ -75,12 +76,12 @@ const schemas = {
   acceptInvitation: z.strictObject({ token }),
   joinFromInvitation: z.strictObject({ token, name: shortText, password: newPassword }),
   createCompany: z.strictObject({ name: shortText }),
-  avatar: z.strictObject({ avatarUrl: avatar }),
 };
 
 /** The largest real request is under 2 KB, except for a profile picture. */
 const MAX_BODY_BYTES = 16 * 1024;
-const AVATAR_PATH = "/v1/auth/me/avatar";
+/** The only requests that may carry a picture. */
+const CARRIES_PICTURE = new RegExp(`^(${OWN_AVATAR_PATH}|${IDENTITY_PATH.replace(/:\w+/, "[^/]+")})$`);
 const MAX_AVATAR_BODY_BYTES = MAX_AVATAR_CHARS + 1024;
 const PING_TIMEOUT_MS = 2000;
 
@@ -190,7 +191,7 @@ export function createApp({ auth, orgs, audit, controlPlane, ping, appOrigin, cl
     maxSize, onError: () => { throw new AppError(413, "too_large", "The request is too large."); },
   });
   const [usual, picture] = [upTo(MAX_BODY_BYTES), upTo(MAX_AVATAR_BODY_BYTES)];
-  app.use((c, next) => (c.req.method === "PATCH" && c.req.path === AVATAR_PATH ? picture : usual)(c, next));
+  app.use((c, next) => (c.req.method === "PATCH" && CARRIES_PICTURE.test(c.req.path) ? picture : usual)(c, next));
   app.use(async (c, next) => {
     c.header("Cache-Control", "no-store");
     c.set("info", {
@@ -254,15 +255,6 @@ export function createApp({ auth, orgs, audit, controlPlane, ping, appOrigin, cl
       return c.body(null, 204);
     })
     .get("/me", signedIn, async (c) => c.json(await auth.me(c.var.claims)))
-    .patch("/me/avatar", signedIn, async (c) => {
-      const { avatarUrl } = await body(c, schemas.avatar);
-      await auth.setAvatar(c.var.claims, avatarUrl, c.var.info);
-      return c.json({ avatarUrl });
-    })
-    .delete("/me/avatar", signedIn, async (c) => {
-      await auth.setAvatar(c.var.claims, null, c.var.info);
-      return c.body(null, 204);
-    })
     .post("/switch-organization", signedIn, async (c) => {
       const { organizationId } = await body(c, schemas.switchOrganization);
       return c.json(await auth.switchOrganization(c.var.claims, organizationId.toLowerCase(), c.var.info));
@@ -361,6 +353,7 @@ export function createApp({ auth, orgs, audit, controlPlane, ping, appOrigin, cl
   app.post("/api/v2/public/breach-demo", controlPlane.breachDemo);
   // The proxy comes first and covers the whole prefix, so a handler added below it cannot be reached around it.
   app.use("/api/v2/*", controlPlane.proxy);
+  app.use(OWN_AVATAR_PATH, controlPlane.proxy);
   for (const { method, path, handle } of controlPlane.routes) app.on(method, path, handle);
 
   return app.route("/v1/auth", authRoutes).route("/v1/orgs", orgRoutes);

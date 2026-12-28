@@ -58,7 +58,7 @@ describe("a demo account", () => {
 
   it.each(ROLES)("as %s cannot change anything on any route, whatever the body says", async (role) => {
     const refused = routes.filter((route) => ![...WITHOUT_ACCOUNT, ...ALLOWED].includes(route));
-    expect(refused).toHaveLength(38);
+    expect(refused).toHaveLength(39);
     const browser = await visit(role);
     await browser.stepUp();
     const before = await snapshot();

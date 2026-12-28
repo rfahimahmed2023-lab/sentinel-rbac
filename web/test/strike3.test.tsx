@@ -179,20 +179,21 @@ describe("profile photos", () => {
     const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done, type, quality) => done(new Blob([new Uint8Array(quality! > 0.6 ? 60_000 : 900)], { type: type! })));
     vi.stubGlobal("createImageBitmap", async () => ({ width: 1600, height: 1000, close() {} }));
     const server = fakeApi();
+    server.on("GET /api/v2/ems/members", () => ({ body: { next: null, members: [{ membershipId: "m-me", userId: "me", name: "Me Myself", email: "me@example.com", department: "executive", workspaceTier: "leadership", status: "active", offboardedAt: null, isMe: true }] } }));
     const { user } = await open("/profile");
     const card = within(await screen.findByRole("region", { name: "Profile & Identity" }));
     await card.findByText("Me Myself");
     expect(card.queryByRole("button", { name: "Remove" })).toBeNull();
-    await user.upload(card.getByLabelText("Profile photo"), new File(["x"], "me.png", { type: "image/png" }));
-    await waitFor(() => expect(server.sent("PATCH", "/me/avatar")).toHaveLength(1));
+    await user.upload(await card.findByLabelText("Profile photo"), new File(["x"], "me.png", { type: "image/png" }));
+    await waitFor(() => expect(server.sent("PATCH", "/m-me/identity")).toHaveLength(1));
     expect(drawImage.mock.calls[0]!.slice(1)).toEqual([300, 0, 1000, 1000, 0, 0, 256, 256]);
-    const sent = server.sent("PATCH", "/me/avatar")[0]!.body!.avatarUrl as string;
+    const sent = server.sent("PATCH", "/m-me/identity")[0]!.body!.avatarUrl as string;
     expect(sent).toMatch(/^data:image\/webp;base64,/);
     expect(sent.length).toBeLessThan(2000); // The first tries were too large.
     await waitFor(() => expect(document.querySelectorAll(`img[src="${sent}"]`)).toHaveLength(2)); // Card and sidebar.
     await user.click(card.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(document.querySelectorAll("img[data-testid=avatar]")).toHaveLength(0));
-    expect(server.sent("DELETE", "/me/avatar")).toHaveLength(1);
+    expect(server.sent("PATCH", "/m-me/identity")[1]!.body).toEqual({ avatarUrl: null });
 
     fireEvent.drop(screen.getByRole("region", { name: "Profile & Identity" }), { dataTransfer: { types: ["Files"], files: [new File(["x"], "notes.pdf", { type: "application/pdf" })] } });
     expect(await screen.findByText(/^Choose a picture, such as/)).toBeTruthy();

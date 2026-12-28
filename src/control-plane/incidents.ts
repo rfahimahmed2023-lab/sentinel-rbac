@@ -40,7 +40,9 @@ const list = (tx: Transaction, where: SQL | undefined) => tx.select({
   },
   policyDecision: {
     id: policyDecisions.id, decision: policyDecisions.decision, ruleId: policyDecisions.ruleId, actorUserId: policyDecisions.actorUserId,
-    actorName: sql<string>`(select u.name from users u where u.id = ${policyDecisions.actorUserId})`,
+    actorName: sql<string>`(
+      select coalesce(m.name, u.name) from users u left join memberships m on m.user_id = u.id and m.organization_id = app.current_organization_id()
+      where u.id = ${policyDecisions.actorUserId})`,
     actorDepartment: policyDecisions.actorDepartment, targetDepartment: policyDecisions.targetDepartment,
     resourcePath: policyDecisions.resourcePath, latencyUs: policyDecisions.latencyUs, reason: policyDecisions.reason,
   },
