@@ -112,7 +112,7 @@ function Footer() {
         <nav aria-label="Sections" className="flex flex-wrap gap-x-6">{SECTIONS.map(([to, label]) => <a key={to} href={to} className="flex min-h-11 items-center font-medium hover:text-ink">{label}</a>)}</nav>
       </div>
       <div className="border-t border-line pt-6 pb-4 text-center">
-        <p className="font-medium">Heimdall Security Inc. © 2026</p>
+        <p className="font-medium">Heimdall · Zero-Trust Reference Architecture · 2026</p>
         <p className="mt-1"><button type="button" className={link} onClick={() => setSheet("Privacy")}>Privacy</button><span aria-hidden> · </span><button type="button" className={link} onClick={() => setSheet("Terms")}>Terms</button></p>
       </div>
       {sheet && <LegalSheet about={sheet} onClose={() => setSheet(null)} />}
@@ -139,7 +139,7 @@ function Hero({ console, signedIn }: { console: string; signedIn: boolean }) {
           <Link to="/register" className={buttonStyle("secondary", LARGE)}>Create Workspace</Link>
           {!signedIn && <DemoButton onStart={fire} className={`${TALL} px-4!`} />}
         </div>
-        <p className="mt-8 max-w-full text-caption font-semibold tracking-[0.07em] text-faint lg:max-w-[42vw]">TRUSTED BY SECURITY-FIRST ENTERPRISE INFRASTRUCTURES · <span className="whitespace-nowrap">SHA-256 · RLS</span></p>
+        <p className="mt-8 max-w-full text-caption font-semibold tracking-[0.07em] text-faint lg:max-w-[42vw]">ZERO-TRUST REFERENCE ARCHITECTURE · PEP / PDP · <span className="whitespace-nowrap">SHA-256 · RLS</span></p>
       </div>
       {/* Seamless blended aura behind the Bifrost on mobile and desktop — no harsh rectangle cut. */}
       <div className="pointer-events-none relative h-[clamp(420px,112vw,620px)] lg:absolute lg:inset-0 lg:h-auto">
