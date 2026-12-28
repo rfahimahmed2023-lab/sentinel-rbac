@@ -99,7 +99,7 @@ describe("after signing in", () => {
     expect(await screen.findByRole("heading", { name: "Active Sessions." })).toBeTruthy();
   });
 
-  it.each([["member", "Welcome Back."], ["auditor", "Audit Chain."]])("as demo %s, the switcher leaves the audit log only if it must", async (role, heading) => {
+  it.each([["member", "My Workspace."], ["auditor", "Audit Chain."]])("as demo %s, the switcher leaves the audit log only if it must", async (role, heading) => {
     vi.stubEnv("VITE_DEMO_EMAIL", DEMO[2]!.email);
     vi.stubEnv("VITE_DEMO_PASSWORD", PASSWORD);
     vi.stubEnv("VITE_DEMO_ACCOUNTS", DEMO.map((one) => `${one.role}:${one.email}`).join(","));

@@ -93,7 +93,7 @@ describe("the role switcher", () => {
     fakeApi({ signedIn: false });
     const { api } = await open("/login");
     await act(() => api.signIn({ email: account("member").email, password: PASSWORD }));
-    await screen.findByRole("heading", { name: "Welcome Back." });
+    await screen.findByRole("heading", { name: "My Workspace." });
     expect(screen.queryByRole("button", { name: /^Viewing as|Test Unauthorized/ })).toBeNull();
   });
 });

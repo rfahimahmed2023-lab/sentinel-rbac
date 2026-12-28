@@ -6,11 +6,13 @@ import type { Approval, Department, NewApproval, NewWorkItem, WorkItem, WorkItem
 import { formatAgo, formatDay, formatMoney, formatSpan, formatTime } from "../lib/format";
 import { useElapsed, usePageTitle } from "../lib/hooks";
 import { ADMIN_LIMIT_CENTS, DEPARTMENT, type Standing } from "../lib/standing";
+import { useRail } from "../shell/use-rail";
 import { Accent, Badge, Dot, PageHeader, Segments, SummaryCards } from "../ui/bits";
 import { Button } from "../ui/button";
 import { Modal, ModalActions, ModalBody } from "../ui/dialog";
 import { Field, Select, TextArea } from "../ui/field";
 import { Empty, ErrorNote, ErrorPanel, SkeletonRows } from "../ui/states";
+import { BiometricSetupBanner } from "./overview";
 import { Block, ChangeButton, ViewOnlyNote } from "../ui/workspace";
 
 type Tab = "work" | "approvals";
@@ -18,6 +20,7 @@ type Tab = "work" | "approvals";
 export function WorkspacePage() {
   usePageTitle("My workspace");
   const standing = useStanding();
+  const home = useRail().rail?.home;
   const [tab, setTab] = useState<Tab>("work");
   const waiting = useApprovals().data?.filter((request) => request.status === "pending" && standing?.decides(request) === "yes").length ?? 0;
   const tabs = (
@@ -30,6 +33,7 @@ export function WorkspacePage() {
         {standing ? `Your work in ${DEPARTMENT[standing.me.department]}, and the requests that need a second pair of eyes.` : "Your work, and the requests that need a second pair of eyes."}
       </PageHeader>
       <ViewOnlyNote />
+      {home === "/workspace" && <BiometricSetupBanner />}
       {tab === "work" ? <Work standing={standing} tabs={tabs} /> : <Approvals standing={standing} tabs={tabs} />}
     </div>
   );

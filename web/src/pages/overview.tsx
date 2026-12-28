@@ -153,7 +153,8 @@ function RecentAlerts() {
 }
 
 
-function BiometricSetupBanner() {
+/** On the page where people start: here, or in their workspace. */
+export function BiometricSetupBanner() {
   const { demo } = useSession();
   const { data } = useBiometrics();
   if (demo || !data || data.length > 0) return null;

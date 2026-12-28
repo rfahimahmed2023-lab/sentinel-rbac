@@ -184,7 +184,7 @@ export function VerifyEmailPage() {
   const [password, setPassword] = useState("");
   const { onSubmit, busy, error, lockedFor, code } = useAuthSubmit(async () => {
     await api.verifyEmail({ token: linkToken(), password });
-  }, { password, opens: true, then: () => { forgetLinkToken(); return navigate("/overview", { replace: true, state: REVEAL }); } });
+  }, { password, opens: true, then: () => { forgetLinkToken(); return navigate("/home", { replace: true, state: REVEAL }); } });
   if (!linkToken() || code === "invalid_link") return <BadLink what="Confirmation" to="/login" action="Sign in to get a new link" />;
   return (
     <AuthCard title="Confirm your email" intro="Enter the password you chose, to show that this account is yours.">
@@ -258,12 +258,12 @@ function AcceptInvitation() {
     forgetLinkToken();
     await api.switchCompany(organizationId);
     await queryClient.invalidateQueries({ queryKey: ["me"] });
-    await navigate("/overview", { replace: true });
+    await navigate("/home", { replace: true });
   });
-  if (code === "invalid_link") return <BadLink what="Invitation" to="/overview" action="Go to the dashboard" />;
+  if (code === "invalid_link") return <BadLink what="Invitation" to="/home" action="Go to the dashboard" />;
   return (
     <AuthCard title="Join a company" intro={<>You are signed in as <span className="break-all text-ink">{me?.user.email ?? "…"}</span>. The invitation must be for this address.</>}
-      footer={<TextLink to="/overview">Not now</TextLink>}>
+      footer={<TextLink to="/home">Not now</TextLink>}>
       <form onSubmit={onSubmit} className="space-y-4">
         <ErrorNote error={error} />
         <Button type="submit" look="primary" className={WIDE} busy={busy}>Join company</Button>

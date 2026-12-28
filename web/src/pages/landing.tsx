@@ -31,7 +31,7 @@ export function LandingPage() {
   // A link from another page, such as "Documentation" on the sign-in page, names a section.
   useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.(); }, [hash]);
   // Someone who is still signed in goes straight in.
-  const console = status === "signed-in" ? "/overview" : "/login";
+  const console = status === "signed-in" ? "/home" : "/login";
   return (
     <div id="top">
       <a href="#main" className="sr-only z-50 rounded-control bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>

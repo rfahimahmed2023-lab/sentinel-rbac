@@ -23,7 +23,7 @@ export function DemoButton({ onStart, className = "" }: { onStart: () => void; c
     onStart();
     try {
       await Promise.all([openDemo(api), new Promise((resolve) => setTimeout(resolve, still ? 0 : GATE_MS))]);
-      await navigate("/overview", { state: REVEAL });
+      await navigate("/home", { state: REVEAL });
     } catch (caught) {
       setError(caught);
       setBusy(false);

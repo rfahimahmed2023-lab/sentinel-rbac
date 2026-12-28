@@ -24,6 +24,7 @@ import { WorkspacePage } from "./pages/workspace";
 import { Preloader } from "./shell/preloader";
 import { REVEAL } from "./shell/reveal";
 import { Shell } from "./shell/shell";
+import { useRail } from "./shell/use-rail";
 import { Button } from "./ui/button";
 import { Empty } from "./ui/states";
 
@@ -78,6 +79,7 @@ function Pages() {
         <Route path="invitation" element={<InvitationPage />} />
       </Route>
       <Route element={<SignedInOnly />}>
+        <Route path="home" element={<Home />} />
         <Route path="overview" element={<OverviewPage />} />
         <Route path="tenants" element={<TenantsPage />} />
         <Route path="rbac" element={<RbacPage />} />
@@ -108,6 +110,12 @@ function SignedInOnly() {
   return <Shell key={`${organizationId}:${account}`} />;
 }
 
+/** The first page of whoever is signed in. It waits until that is known. */
+function Home() {
+  const { rail } = useRail();
+  return rail ? <Navigate to={rail.home} replace /> : <span role="status" className="sr-only">Loading</span>;
+}
+
 /** Holds the dashboard back until the gate has fired and opened. */
 function SignedOutOnly() {
   const { status } = useSession();
@@ -117,8 +125,8 @@ function SignedOutOnly() {
   // The first answer about the session. Someone who was signed in all along has no gate to wait for.
   const first = useRef(status);
   if (first.current === "loading") first.current = status;
-  // Everyone starts on the overview. Only an invitation goes on where it was left.
-  const from = state?.from && INVITATION.test(state.from) ? state.from : "/overview";
+  // Everyone starts on their own first page. Only an invitation goes on where it was left.
+  const from = state?.from && INVITATION.test(state.from) ? state.from : "/home";
   useEffect(() => {
     if (status !== "signed-in") return;
     const already = first.current === "signed-in";

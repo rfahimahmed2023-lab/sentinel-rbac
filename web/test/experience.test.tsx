@@ -82,7 +82,7 @@ describe("the start page", () => {
     unmount();
     fakeApi();
     await open("/");
-    expect(new Set(hrefs("Launch Console"))).toEqual(new Set(["/overview"]));
+    expect(new Set(hrefs("Launch Console"))).toEqual(new Set(["/home"]));
   });
 
   it("shows exactly what each role may do", async () => {

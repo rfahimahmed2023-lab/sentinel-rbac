@@ -7,8 +7,7 @@ import { actionLabel, shortHash } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { Modal } from "../ui/dialog";
 import { UserAvatar } from "../ui/user-avatar";
-import { useStanding } from "../api/v2";
-import { allowedNav } from "./nav";
+import { useRail } from "./use-rail";
 import { useVerify } from "./verify";
 
 interface Command { id: string; group: string; label: string; icon: ReactNode; run: () => void; /** More words to find it by, shown at the end of the line. */ more?: string; /** Found by, but not shown. */ also?: string }
@@ -19,7 +18,7 @@ const SHOWN = 6;
 export function CommandPalette({ onClose, onSwitch, onSignOut }: { onClose: () => void; onSwitch: (id: string) => void; onSignOut: () => void }) {
   const navigate = useNavigate();
   const permissions = usePermissions();
-  const standing = useStanding();
+  const { nav } = useRail();
   const { organizationId } = useSession();
   const companies = useMe().data?.organizations ?? [];
   const { theme, toggle } = useTheme();
@@ -33,7 +32,7 @@ export function CommandPalette({ onClose, onSwitch, onSignOut }: { onClose: () =
   const listId = useId();
 
   const commands: Command[] = [
-    ...allowedNav(permissions, standing).flatMap(({ items }) => items).map(({ to, label, icon: Icon }) => (
+    ...nav.flatMap(({ items }) => items).map(({ to, label, icon: Icon }) => (
       { id: to, group: "Go to", label, icon: <Icon className="size-4" />, run: () => void navigate(to) })),
     ...(permissions?.has("audit.read") ? [{
       id: "verify", group: "Actions", label: "Verify live chain", icon: <ShieldCheck className="size-4" />,

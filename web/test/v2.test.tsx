@@ -77,7 +77,7 @@ describe("what the page offers", () => {
     "puts the command center into the navigation of %s %s (%s): %s", async (department, tier, role, shown) => {
       placed(department, tier, { role });
       await open("/profile");
-      await screen.findByRole("link", { name: "Department Silos" });
+      await screen.findByTestId("mode");
       if (shown) expect(await screen.findByRole("link", { name: "SOC Command Center" })).toBeTruthy();
       else { await act(() => new Promise((resolve) => setTimeout(resolve, 60))); expect(screen.queryByRole("link", { name: "SOC Command Center" })).toBeNull(); }
     });

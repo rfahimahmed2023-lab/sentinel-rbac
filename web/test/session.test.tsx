@@ -78,13 +78,13 @@ describe("tokens", () => {
 });
 
 describe("signing in", () => {
-  it("works with the Enter key, and leads to the overview", async () => {
+  it("works with the Enter key, and leads to the first page", async () => {
     fakeApi({ signedIn: false });
     const { user } = await open("/team");
     await user.type(await screen.findByLabelText("Email"), "me@example.com");
     await user.type(screen.getByLabelText("Password"), PASSWORD);
     await user.keyboard("{Enter}");
-    expect(await screen.findByRole("heading", { name: "Welcome Back." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Chain Verified." })).toBeTruthy();
   });
 
   it("counts down a lockout, for that address only, and blocks the button meanwhile", async () => {

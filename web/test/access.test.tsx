@@ -17,7 +17,8 @@ describe("what each role sees", () => {
     const server = fakeApi({ role });
     const { unmount } = await open("/team");
     await screen.findByText("Max Member");
-    expect(links().includes("Audit Logs & 3D Chain")).toBe(may.audit);
+    // An Admin may read the log, as the page below shows. It is just not among the pages of their day.
+    expect(links().includes("Audit Logs & 3D Chain")).toBe(may.audit && role !== "admin");
     expect(Boolean(screen.queryByRole("button", { name: "Invite person" }))).toBe(may.invite);
     unmount();
 

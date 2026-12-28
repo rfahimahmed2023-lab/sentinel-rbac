@@ -79,15 +79,31 @@ inline script. A browser never runs that type, so the content security policy st
 | `/login`, `/register` and the other pages before sign-in | They also open while the API is down, with a note |
 | `/overview`, `/tenants`, `/rbac`, `/team`, `/audit`, `/profile`, `/security` | The dashboard. `/members` leads to `/team` |
 
-Signing in always leads to `/overview`. Only a sign-in that began at an invitation goes back to it. In the demo, a change to a role
-that may not see the open page also leads there.
+Signing in always leads to the first page of the person (see below). Only a sign-in that began at an invitation goes back to it. In the
+demo, a change to someone whose navigation lacks the open page leads to their first page too.
 
-| Path | v2 page | In the navigation for |
-| --- | --- | --- |
-| `/workspace` | The desk, work items and approvals | Everyone |
-| `/departments` | The records of HR, Finance, IT and the own department. HR's admin and Leadership also place and offboard people here | Everyone |
-| `/jit` | Temporary access to another department | Everyone |
-| `/soc` | Posture, incidents, live decisions and policy exceptions, each for those who may see it | Leadership, department admins, Auditors |
+| Path | v2 page |
+| --- | --- |
+| `/workspace` | The desk, work items and approvals |
+| `/departments` | The records of HR, Finance, IT and the own department. HR's admin and Leadership also place and offboard people here |
+| `/jit` | Temporary access to another department |
+| `/soc` | Posture, incidents, live decisions and policy exceptions, each for those who may see it |
+
+### Everyone's own navigation
+
+`railOf()` in `src/shell/nav.ts` gives each person only the pages of their day, and the badge under the logo names it. The first line
+that fits counts. **Profile** and **Security** are always there.
+
+| Who | Badge | Pages | Starts at |
+| --- | --- | --- | --- |
+| Leadership, or Owner | Executive Command | All | `/overview` |
+| Auditor | Compliance Auditor | Overview, audit log, SOC | `/overview` |
+| Department Admin | HR Silo, Finance Silo, IT Security | Workspace, departments, JIT, SOC. HR also has the team | `/workspace` |
+| Admin, in the workspace or the console | Team Admin | Overview, workspace, departments, JIT, team | `/overview` |
+| Everyone else | Member Desk | Workspace, departments, JIT | `/workspace` |
+
+It tidies and does not guard: a page outside the rail still opens by its address for whoever the server lets in. A page that the server
+would refuse is never listed, so Leadership without `audit.read` does not see the audit log. `/home` leads to the first page.
 
 **These pages never ask for what would be refused.** Every request to `/api/v2` is a decision in the company's ledger, and a refused one
 can open an incident. `src/lib/standing.ts` copies the rules of the server's decision point, and a test compares the two for every

@@ -3,7 +3,6 @@ import { motion } from "motion/react";
 import { useEffect, useId, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useActiveCompany, useApi, useMe, useOwnMembership, usePermissions, useSession } from "../api/context";
-import { useStanding } from "../api/v2";
 import { BrandLogo } from "../brand/brand-logo";
 import { RoleBadge } from "../brand/role-badge";
 import { formatAgo, formatClock } from "../lib/format";
@@ -23,8 +22,9 @@ import { UserAvatar } from "../ui/user-avatar";
 import { AlertBell } from "./alerts";
 import { CommandPalette } from "./command-palette";
 import { DemoBar, isSwitch, RoleSwitcher, useDemo } from "./demo";
-import { allowedNav, isRefused } from "./nav";
+import type { Rail } from "./nav";
 import { isReveal } from "./reveal";
+import { useRail } from "./use-rail";
 import { explain, useVerify, VerifyProvider } from "./verify";
 
 const revealed = new Set<string>();
@@ -39,9 +39,10 @@ function Frame() {
   const [reveal] = useState(() => isReveal(state) && !revealed.has(key));
   useEffect(() => { revealed.add(key); }, []); // eslint-disable-line -- the address it opened at
   const demo = useDemo();
-  // Changing to a role that may not see the open page leads to the overview, and not to a refusal.
+  const { rail } = useRail();
+  // Changing to someone whose rail does not have the open page leads to where they start.
   const [switchedAt] = useState(() => (isSwitch() ? key : null));
-  const misplaced = isRefused(pathname, usePermissions(), useStanding()) && switchedAt === key;
+  const misplaced = rail !== undefined && !rail.pages.includes(pathname) && switchedAt === key;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -72,8 +73,9 @@ function Frame() {
       <a href="#main" className="sr-only z-50 rounded-control bg-gold px-3 py-2 text-on-gold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
       <aside data-theme="dark" className={`sidebar-rail sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/12 text-ink md:flex ${full ? "w-[272px]" : "w-[72px] items-center"}`}>
         <div className={`flex h-[72px] items-center ${full ? "px-6" : ""}`}>
-          <Link to="/overview" aria-label="Heimdall, go to overview" className="flex min-h-11 items-center rounded-control transition-opacity duration-150 hover:opacity-85"><BrandLogo size={28} withName={full} /></Link>
+          <Link to="/home" aria-label="Heimdall, go to your start page" className="flex min-h-11 items-center rounded-control transition-opacity duration-150 hover:opacity-85"><BrandLogo size={28} withName={full} /></Link>
         </div>
+        <ModeBadge rail={rail} compact={!full} />
         <Navigation compact={!full} onSearch={() => setPalette(true)} />
         <Account compact={!full} onSignOut={signOut} />
       </aside>
@@ -92,20 +94,21 @@ function Frame() {
           {demo && <DemoBar demo={demo} />}
         </header>
         {error !== null && <div className="border-b border-line px-safe py-2"><ErrorNote error={error} /></div>}
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1560px] min-w-0 flex-1 px-safe pt-8 pb-safe focus:outline-none md:pt-10 md:pb-16">{misplaced ? <Navigate to="/overview" replace /> : <Outlet />}</main>
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1560px] min-w-0 flex-1 px-safe pt-8 pb-safe focus:outline-none md:pt-10 md:pb-16">{misplaced ? <Navigate to={rail.home} replace /> : <Outlet />}</main>
       </div>
 
       {drawer && (
         <Modal title="Navigation" hideTitle shape="nav" onClose={() => setDrawer(false)}>
           <div className="flex h-14 items-center justify-between pr-2 pl-4">
-            <Link to="/overview" onClick={() => setDrawer(false)} aria-label="Heimdall, go to overview" className="flex min-h-11 items-center"><BrandLogo withName /></Link>
+            <Link to="/home" onClick={() => setDrawer(false)} aria-label="Heimdall, go to your start page" className="flex min-h-11 items-center"><BrandLogo withName /></Link>
             <span className="flex"><SoundToggle /><IconButton label="Close navigation" onClick={() => setDrawer(false)}><X className="size-5" /></IconButton></span>
           </div>
+          <ModeBadge rail={rail} compact={false} />
           <Navigation compact={false} onNavigate={() => setDrawer(false)} onSearch={() => { setDrawer(false); setPalette(true); }} />
           <Account compact={false} onSignOut={signOut} />
         </Modal>
       )}
-      {palette && <CommandPalette onClose={() => setPalette(false)} onSwitch={(id) => { switchTo(id); void navigate("/overview"); }} onSignOut={signOut} />}
+      {palette && <CommandPalette onClose={() => setPalette(false)} onSwitch={(id) => { switchTo(id); void navigate("/home"); }} onSignOut={signOut} />}
     </div>
   );
 }
@@ -137,9 +140,17 @@ function SearchBar({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** What the workspace is for this person. A new key for each mode plays the change when the viewer changes. */
+function ModeBadge({ rail, compact }: { rail: Rail | undefined; compact: boolean }) {
+  if (!rail) return <div className={`skeleton mb-2 h-9 shrink-0 rounded-full! ${compact ? "w-9" : "mx-4 w-44"}`} />;
+  const { mode, icon: Icon } = rail;
+  const look = "fade-in mb-2 flex h-9 shrink-0 items-center rounded-full border border-gold/35 bg-gold/10 text-gold";
+  if (compact) return <span key={mode} role="img" data-testid="mode" aria-label={`Workspace: ${mode}`} title={mode} className={`${look} w-9 justify-center`}><Icon className="size-4" aria-hidden /></span>;
+  return <p key={mode} data-testid="mode" className={`${look} mx-4 w-fit gap-2 pr-4 pl-3 text-caption font-semibold tracking-[0.06em] whitespace-nowrap uppercase`}><Icon className="size-4" aria-hidden /><span className="sr-only">Workspace: </span>{mode}</p>;
+}
+
 function Navigation({ compact, onNavigate, onSearch }: { compact: boolean; onNavigate?: () => void; onSearch: () => void }) {
-  const permissions = usePermissions();
-  const standing = useStanding();
+  const { nav } = useRail();
   const pill = useId(); // The drawer and the sidebar each slide their own.
   return (
     <nav aria-label="Main" className={`min-h-0 w-full flex-1 overflow-y-auto py-3 ${compact ? "px-3" : "px-4"}`}>
@@ -147,7 +158,7 @@ function Navigation({ compact, onNavigate, onSearch }: { compact: boolean; onNav
         className={`control mb-3 flex w-full items-center gap-3 rounded-control text-cell font-medium text-muted hover:bg-hover hover:text-ink lg:hidden ${compact ? "justify-center" : "px-3"}`}>
         <Search className="size-[18px] shrink-0" aria-hidden />{!compact && "Search"}
       </button>
-      {allowedNav(permissions, standing).map(({ group, items }) => (
+      {nav.map(({ group, items }) => (
         <div key={group} className="mb-6">
           {!compact && <div className="px-3 pb-2 text-caption font-semibold text-faint">{group}</div>}
           {items.map(({ to, label, icon: Icon }) => (
