@@ -235,7 +235,7 @@ describe("the pages", () => {
   it("show the brand lines of the start page, and open what the footer promises", async () => {
     fakeApi({ signedIn: false });
     const { user } = await open("/");
-    for (const text of ["ENTERPRISE ZERO-TRUST PLATFORM", "HEIMDALL // ZERO TRUST PROTOCOL // ARCHITECTURE", "Heimdall · Zero-Trust Reference Architecture · 2026"]) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ["ZERO-TRUST ACCESS CONTROL", "HEIMDALL // ZERO TRUST PROTOCOL // ARCHITECTURE", "Heimdall · Zero-Trust Reference Architecture · 2026"]) expect(screen.getByText(text)).toBeTruthy();
     expect(document.body.textContent).toContain("ZERO-TRUST REFERENCE ARCHITECTURE · PEP / PDP · SHA-256 · RLS");
     for (const name of ["Privacy", "Terms"]) {
       await user.click(screen.getByRole("button", { name }));

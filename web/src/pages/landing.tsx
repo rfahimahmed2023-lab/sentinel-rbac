@@ -131,7 +131,7 @@ function Hero({ console, signedIn }: { console: string; signedIn: boolean }) {
     <section className="relative overflow-clip lg:grid lg:min-h-[max(660px,min(100dvh,1100px))] lg:items-center">
       <div className="hero-aura-desktop pointer-events-none hidden lg:absolute lg:inset-0 lg:block" aria-hidden />
       <div className="pointer-events-none relative z-20 mx-auto w-full max-w-[1920px] px-safe pt-32 lg:px-[clamp(28px,4.4vw,96px)]! lg:py-28 *:pointer-events-auto *:w-fit">
-        <p className="mb-5 text-caption font-bold tracking-[0.16em] text-brass">ENTERPRISE ZERO-TRUST PLATFORM</p>
+        <p className="mb-5 text-caption font-bold tracking-[0.16em] text-brass">ZERO-TRUST ACCESS CONTROL</p>
         <h1 className="text-hero whitespace-nowrap lg:text-[clamp(35px,3.72vw,82px)]"><span className="block">Every Action Verified.</span>{" "}<span className="accent mt-[0.06em] block text-[1.34em]! leading-[1]!">Every Gate Guarded.</span></h1>
         <p className="mt-6 max-w-[42ch] text-[18px] leading-[1.6] font-medium text-muted lg:max-w-[min(42ch,36vw)]">Heimdall gives each company its own roles, members and audit log. Every action is chained to the one before it, so nobody can quietly rewrite history.</p>
         <div className="mt-9 flex max-w-full flex-wrap gap-3 lg:max-w-[44vw]">
@@ -193,8 +193,8 @@ function Roles() {
         <motion.div key={role} {...slide} aria-hidden data-testid="watermark" className="pointer-events-none absolute right-[2%] bottom-[-0.14em] -z-10 font-serif text-[clamp(150px,30vw,520px)] leading-none text-ink/[0.07] italic select-none">{nameOf(role)}</motion.div>
       </AnimatePresence>
       <div className="mx-auto max-w-[1360px]">
-        <h2 className="max-w-[18ch] text-[clamp(32px,4vw,52px)] leading-[1.08] tracking-[-0.03em]">Four roles, and <Accent>nothing by default.</Accent></h2>
-        <p className="mt-4 max-w-[52ch] text-muted">What a role does not list, the server refuses, and the refusal goes into the log. Pick one to see exactly what it holds.</p>
+        <h2 className="max-w-[18ch] text-[clamp(32px,4vw,52px)] leading-[1.08] tracking-[-0.03em]">Four system roles, and <Accent>nothing by default.</Accent></h2>
+        <p className="mt-4 max-w-[56ch] text-muted">What a role does not list, the server refuses, and the refusal goes into the log. Inside department silos, the control plane adds four scoped workspace tiers (Member, Admin, Department Admin, Leadership).</p>
         <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(280px,340px)_1fr] lg:gap-20">
           <div role="group" aria-label="Role" className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             {ROLE_ORDER.map((one) => (

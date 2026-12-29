@@ -261,7 +261,7 @@ describe("the breach sandbox", () => {
     const { user } = await open("/");
     expect(server.calls.filter(({ path }) => path.startsWith("/api"))).toEqual([]);
     const attacks = within(screen.getByRole("group", { name: "Attacks" })).getAllByRole("button");
-    expect(attacks.map((card) => card.textContent)).toEqual(["Replay Offboarded JWT", "Read Finance Ledger as HR", "Self-Approve 48h JIT Access", "Tamper Audit Row #42"].map((title) => expect.stringContaining(title) as unknown as string));
+    expect(attacks.map((card) => card.textContent)).toEqual(["Replay Offboarded JWT", "Read Finance Ledger as HR", "Self-Approve 48h JIT Access", "Tamper Audit Row #41"].map((title) => expect.stringContaining(title) as unknown as string));
     for (const card of attacks) await user.click(card);
     expect(server.calls.filter(({ path }) => path.startsWith("/api")).map(({ body, headers }) => [body!.scenario, headers.get("Authorization")])).toEqual(["offboard_jwt_replay", "hr_read_finance", "jit_self_approve", "audit_row_tamper"].map((scenario) => [scenario, null]));
     const shown = screen.getByTestId("verdict").textContent!;
@@ -272,14 +272,14 @@ describe("the breach sandbox", () => {
     const server = fakeApi({ signedIn: false });
     server.on(BREACH, () => verdict("audit_row_tamper", { ruleId: "audit.chain_broken", severity: "critical", httpStatus: 409, chainDiff: diff }));
     const { user, unmount } = await open("/");
-    await user.click(screen.getByRole("button", { name: /^Tamper Audit Row #42/ }));
+    await user.click(screen.getByRole("button", { name: /^Tamper Audit Row #41/ }));
     expect(document.documentElement.dataset.mood).toBe("alert");
     const box = within(screen.getByTestId("verdict"));
     for (const text of [diff.expectedHash, diff.actualHash]) expect(box.getByText(text)).toBeTruthy();
     await user.click(box.getByRole("button", { name: "Verify & Restore" }));
     expect(document.documentElement.dataset.mood).toBeUndefined();
     expect(box.getByText("The row is back, and the chain adds up")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /^Tamper Audit Row #42/ }));
+    await user.click(screen.getByRole("button", { name: /^Tamper Audit Row #41/ }));
     unmount();
     expect(document.documentElement.dataset.mood).toBeUndefined();
   });

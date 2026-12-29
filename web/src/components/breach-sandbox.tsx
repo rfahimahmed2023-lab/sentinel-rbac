@@ -15,7 +15,7 @@ const ATTACKS: { id: BreachScenario; icon: LucideIcon; title: string; plan: stri
     why: "Being an admin of one department says nothing about the next. Finance has to grant the access first, and row security in the database would have shown no rows either." },
   { id: "jit_self_approve", icon: KeyRound, title: "Self-Approve 48h JIT Access", plan: "Someone asks for temporary access, and then says yes to it themselves.",
     why: "Whoever asks is never the one who decides, whatever their rank. The database holds the same rule, in case somebody gets around the code." },
-  { id: "audit_row_tamper", icon: FileWarning, title: "Tamper Audit Row #42", plan: "An intruder with database access rewrites who was made an Admin, right before event 42.",
+  { id: "audit_row_tamper", icon: FileWarning, title: "Tamper Audit Row #41", plan: "An intruder with database access rewrites who was made an Admin in event 41, right before event 42.",
     why: "The changed row no longer gives the hash that was recorded for it, and the event after it still names the original. Hiding one change would mean rewriting every event since." },
 ];
 export const SEVERITY: Record<PolicySeverity, "neutral" | "gold" | "threat"> = { info: "neutral", warning: "gold", high: "threat", critical: "threat" };
