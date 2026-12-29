@@ -55,7 +55,7 @@ Optional demo workspace (`Bifrost Freight`): `npm run demo:seed` (read-only on p
 
 ## How This Was Built
 
-Architected, scoped, and tested by Fahim Ahmed Rafi as a reference multi-tenant RBAC and security control-plane system. AI coding assistants were used to accelerate boilerplate, migration scaffolding, and test-suite expansion; all security invariants (PostgreSQL RLS policies, PEP/PDP rules, SHA-256 chain triggers, WebAuthn verification, and offboarding revocation) were reviewed and verified against live PostgreSQL 18 integration tests.
+I directed the system architecture, PostgreSQL 18 RLS schema, PEP/PDP policy engine, security invariants, and verification strategy myself, using AI coding assistants (Claude) heavily to accelerate module implementation, migrations, and test-suite expansion. Every security invariant — RLS tenant boundaries, SHA-256 hash-chain triggers, WebAuthn verification, and offboarding token revocation — was reviewed and verified against live PostgreSQL 18 integration tests.
 
 ## License
 
