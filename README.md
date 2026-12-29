@@ -4,7 +4,9 @@ A multi-tenant Zero-Trust RBAC & Security Operations Control Plane built with **
 
 - **Live Demo & Public Breach Sandbox:** [heimdall.fahimrafi.dev](https://heimdall.fahimrafi.dev)
 - **Architecture Case Study:** [fahimrafi.dev/projects/heimdall](https://fahimrafi.dev/projects/heimdall)
-- **Full Technical & Security Reference:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Security Design & Threat Model (with explicit limits):** [`docs/SECURITY_DESIGN.md`](docs/SECURITY_DESIGN.md)
+- **Key Security Files:** [`src/control-plane/pdp.ts`](src/control-plane/pdp.ts) · [`src/control-plane/pep-proxy.ts`](src/control-plane/pep-proxy.ts) · [`test/control-plane-v2.test.ts`](test/control-plane-v2.test.ts)
+- **Full Architecture & API Reference:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Control Plane API Contract & Demo Personas:** [`docs/V2_API_CONTRACT.md`](docs/V2_API_CONTRACT.md)
 
 ## What It Enforces
@@ -43,6 +45,25 @@ Optional demo workspace (`Bifrost Freight`): `npm run demo:seed` (read-only on p
 - **660 automated tests total:**
   - **449 backend integration & security tests** (`npm test` against PostgreSQL 18): replay attacks, cross-tenant isolation, RBAC escalation, last-Owner protection, WebAuthn/passkey verification, audit tampering, CSV formula injection, JIT self-approval blocks, and HR kill-switch revocation.
   - **211 frontend tests** (`npm --prefix web test -- --run`): role switching, breach sandbox, alert feed, step-up flows, and UI contracts.
+
+## Do the tests bite?
+
+To prove the security suite actually catches regressions rather than passing vacuously, CI runs [`scripts/sabotage.mjs`](scripts/sabotage.mjs) against PostgreSQL 18 on every push. It removes 12 security checks one at a time, runs the targeted integration suites, verifies that each removal causes test failures, and restores the file:
+
+1. Policy engine stops comparing `token_version`
+2. v1 guard stops comparing `token_version`
+3. Offboarding no longer increments `token_version`
+4. Policy engine allows cross-department reads
+5. Row security drops the department condition
+6. Row security exposes audit events across companies
+7. Policy engine allows self-approval
+8. Database allows self-approved JIT access
+9. Proxy skips post-decision membership re-check
+10. Reused refresh token no longer revokes the session
+11. Passkey clone detection disabled
+12. Passkeys accepted without user verification
+
+Run locally against your test Postgres instance: `node scripts/sabotage.mjs` (exits `1` if any of the 12 removals goes uncaught).
 
 ## Documentation
 

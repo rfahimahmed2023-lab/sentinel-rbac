@@ -1,3 +1,4 @@
+# sentinel-rbac: replaces .github/workflows/ci.yml
 name: CI
 
 on:
@@ -5,10 +6,30 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  backend-build:
+  backend-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: sentinel
+          POSTGRES_PASSWORD: ci-admin
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sentinel"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      # Throwaway values for a database that lives as long as this job.
+      ADMIN_DATABASE_URL: postgres://postgres:ci-admin@localhost:5432/postgres
+      MIGRATION_DATABASE_URL: postgres://sentinel_owner:ci-owner@localhost:5432/sentinel
+      DATABASE_URL: postgres://sentinel_app:ci-app@localhost:5432/sentinel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,7 +37,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run build
+      - name: Create the two database roles
+        run: sh docker/init-roles.sh
+        env:
+          PGHOST: localhost
+          PGPASSWORD: ci-admin
+          POSTGRES_DB: sentinel
+          OWNER_PASSWORD: ci-owner
+          APP_PASSWORD: ci-app
+      - name: 449 integration and security tests on PostgreSQL 18
+        run: npm test
+      - name: Remove 12 security checks one at a time, and expect the tests to notice
+        run: node scripts/sabotage.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash # Turns on pipefail, so a miss fails the job.
 
   web-test-and-build:
     runs-on: ubuntu-latest
